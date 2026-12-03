@@ -17,7 +17,7 @@
         --muted: #93a6c2;
         --win: #3ce6a8;
         --loss: #ff6b8b;
-        font-family: Inter, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        font-family: 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', Inter, -apple-system, 'PingFang SC', sans-serif;
       }
       * {
         box-sizing: border-box;
@@ -214,9 +214,10 @@
         cursor: pointer;
       }
       .overlay-card.is-best .lock-btn {
-        border-color: rgba(244, 220, 156, 0.65);
-        background: linear-gradient(135deg, rgba(200, 170, 110, 0.34), rgba(10, 200, 185, 0.22));
-        color: var(--gold-bright);
+        border-color: rgba(244, 220, 156, 0.85);
+        background: linear-gradient(135deg, #d7b15e, #f1d48e);
+        color: #181104;
+        font-weight: 700;
       }
       .lock-btn:hover {
         filter: brightness(1.16);
@@ -345,7 +346,7 @@
               </div>
               <div class="card-stats">
                 <div>
-                  <small>${item.hasHeroWin ? '组合胜率' : '全英雄胜'}</small>
+                  <small>${item.hasHeroWin ? '组合胜率' : '全英雄胜率'}</small>
                   <b class="${(item.effectiveWin ?? 0) >= 0.5 ? 'num-win' : ''}">${pct(item.effectiveWin)}</b>
                 </div>
                 <div>

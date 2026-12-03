@@ -7,6 +7,22 @@ import { completeLoadout } from './loadouts.js';
 import { matchAugment, matchHero } from './search.js';
 
 const api = window.haidouDesktop;
+if (api?.platform === 'win32') {
+  document.body.classList.add('is-win32');
+}
+
+const ICONS = {
+  scan: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>',
+  overlay: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M8 21h8M12 18v3M7 9h4M7 13h10"/></svg>',
+  play: '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M7 5.5v13l11-6.5-11-6.5z"/></svg>',
+  game: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6.5" width="19" height="11" rx="4"/><path d="M7.5 12h4M9.5 10v4M15.5 11h.01M17.5 13h.01"/></svg>',
+  target: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
+  chart: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19h16M7 16v-5M12 16V8M17 16v-8"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4.5 13.5H11.5L10.5 22L19.5 10.5H12.5L13 2Z"/></svg>',
+  check: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+};
+
 const workspace = document.getElementById('workspace');
 const sbLiveCard = document.getElementById('sb-live-card');
 const sbPatch = document.getElementById('sb-patch');
@@ -301,51 +317,77 @@ function renderLiveView() {
                 ? `${o.delta > 0 ? '+' : ''}${o.delta.toFixed(2)}%`
                 : '—';
               return `<article class="offer-card${isBest ? ' is-best' : ''}">
-                <div style="display:flex;justify-content:space-between;align-items:center">
+                <div class="offer-card-top">
                   ${
                     isBest
                       ? '<span class="verdict-tag verdict-best">★ 推荐首选</span>'
                       : o.verdict === 'second'
                         ? '<span class="verdict-tag verdict-second">备选次优</span>'
-                        : `<span class="muted" style="font-size:11px">卡位 ${idx + 1}</span>`
+                        : `<span class="verdict-tag verdict-normal">卡位 ${idx + 1}</span>`
                   }
                   ${rarityTag(o.rarity)}
                 </div>
                 <div class="offer-head">
                   ${o.icon ? `<img src="${esc(o.icon)}" alt="">` : ''}
                   <div>
-                    <strong style="font-size:15px">${esc(o.name)}</strong>
-                    <div class="muted" style="font-size:11px">识别置信度 ${Math.round((o.confidence ?? 1) * 100)}%</div>
+                    <strong style="font-size:15.5px">${esc(o.name)}</strong>
+                    <div class="muted" style="font-size:11.5px;margin-top:2px">识别置信度 ${Math.round((o.confidence ?? 1) * 100)}%</div>
                   </div>
                 </div>
                 <div class="metrics-3">
-                  <div><small>${o.hasHeroWin ? '组合胜率' : '全英雄胜'}</small><strong class="${(o.effectiveWin ?? 0) >= 0.5 ? 'num-win' : ''}">${pct(o.effectiveWin)}</strong></div>
+                  <div><small>${o.hasHeroWin ? '组合胜率' : '全英雄胜率'}</small><strong class="${(o.effectiveWin ?? 0) >= 0.5 ? 'num-win' : ''}">${pct(o.effectiveWin)}</strong></div>
                   <div><small>相对胜差</small><strong class="${o.delta > 0 ? 'num-win' : o.delta < 0 ? 'num-loss' : ''}">${deltaStr}</strong></div>
                   <div><small>持有率</small><strong>${pct(o.pick)}</strong></div>
                 </div>
                 ${
                   o.synergies?.length
-                    ? `<div class="synergy-box"><strong>⚡ 强联动：${esc(o.synergies.map((s) => s.name).join(' + '))}</strong><br>${esc(o.synergies[0].reason)}</div>`
+                    ? `<div class="synergy-box"><strong>强联动：${esc(o.synergies.map((s) => s.name).join(' + '))}</strong><br>${esc(o.synergies[0].reason)}</div>`
                     : ''
                 }
-                <p style="font-size:12px;color:var(--text-soft);line-height:1.45">${esc(o.reason)}</p>
-                <button class="btn btn-sm ${isBest ? 'btn-gold' : 'btn-cyan'}" style="margin-top:auto" data-act="lock-owned" data-id="${o.id}">✓ 锁定为本局已选</button>
+                <p class="offer-reason">${esc(o.reason)}</p>
+                <button class="btn btn-sm offer-lock-btn ${isBest ? 'btn-gold' : 'btn-cyan'}" data-act="lock-owned" data-id="${o.id}">${ICONS.check}<span>锁定为本局已选</span></button>
               </article>`;
             })
             .join('')}
         </div>`
-      : `<div style="padding:24px 16px;text-align:center;border-radius:11px;border:1px dashed var(--line-strong);background:rgba(7,11,20,0.45)">
-          <strong style="font-size:15px;color:var(--gold-bright)">等待海克斯三选一刷新…</strong>
-          <p class="muted" style="margin:6px auto 14px;max-width:520px;font-size:12.5px">
+      : `<div style="padding:28px 18px;text-align:center;border-radius:12px;border:1px dashed var(--line-strong);background:rgba(7,11,20,0.45)">
+          <strong style="font-size:15.5px;color:var(--gold-bright)">等待海克斯三选一刷新…</strong>
+          <p class="muted" style="margin:8px auto 16px;max-width:540px;font-size:12.5px;line-height:1.6">
             游戏内弹出三选一时会自动识别并弹出透明悬浮窗；点了重随也可随时按 <kbd>F8</kbd> 立即重扫。<br>
-            现在想立刻测识别效果？点下方「打开仿真三选一测试页」或「模拟刷出第 1 轮海克斯」。
+            现在想立刻测识别效果？点下方「打开仿真三选一测试页」或「模拟弹出第 1 轮海克斯」。
           </p>
           <div class="cta-row" style="justify-content:center">
-            <button class="btn btn-gold" data-act="open-demo">🎮 打开三选一测试页实测 OCR</button>
-            <button class="btn btn-cyan" data-sim="augment-roll-1">⚡ 模拟弹出第 1 轮海克斯</button>
-            <button class="btn btn-ghost" data-act="scan-now">🔍 立即识别当前屏幕 (F8)</button>
+            <button class="btn btn-gold" data-act="open-demo">${ICONS.game}<span>打开三选一测试页实测 OCR</span></button>
+            <button class="btn btn-cyan" data-sim="augment-roll-1">${ICONS.bolt}<span>模拟弹出第 1 轮海克斯</span></button>
+            <button class="btn btn-ghost" data-act="scan-now">${ICONS.scan}<span>立即识别当前屏幕 (F8)</span></button>
           </div>
         </div>`;
+
+    const quickHeroDock = !activeHero
+      ? `<section class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+            <div>
+              <h3 style="font-size:14.5px">指定本局英雄 · 解锁精准组合胜率与六格出装</h3>
+              <p class="muted" style="font-size:12px;margin-top:3px">当前为全英雄通用胜率参考；选择当前英雄后，将立即按国服该英雄专属胜差与联动重排</p>
+            </div>
+            <button class="btn btn-ghost btn-sm" data-act="go-heroes">全部 ${getRankedHeroes().length || 173} 位英雄 →</button>
+          </div>
+          <div class="quick-hero-grid">
+            ${getRankedHeroes()
+              .slice(0, 8)
+              .map(
+                (h) => `<button class="master-item" style="border:1px solid var(--line);background:rgba(7,11,20,0.62);padding:8px 9px" data-act="set-live-hero" data-id="${h.id}">
+                  <img src="${esc(h.icon)}" alt="">
+                  <span class="master-item-info">
+                    <strong>${esc(h.name)}</strong>
+                    <small class="num-win" style="font-weight:700">${pct(h.win_rate)}</small>
+                  </span>
+                </button>`,
+              )
+              .join('')}
+          </div>
+        </section>`
+      : '';
 
     return `<div class="scroll-view">
       ${tourBar}
@@ -354,19 +396,25 @@ function renderLiveView() {
           <div class="match-hero-id">
             ${activeHero ? `<img src="${esc(activeHero.icon)}" alt="">` : ''}
             <div>
-              <div style="display:flex;align-items:center;gap:8px">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
                 <h2 style="font-size:19px">${activeHero ? esc(activeHero.name) : '全英雄通用识别模式'}</h2>
                 ${activeHero ? tierTag(activeHero.tier) : ''}
-                ${activeHero ? `<span class="num-win" style="font-weight:750">胜率 ${pct(activeHero.win_rate)}</span>` : ''}
+                ${activeHero ? `<span class="num-win" style="font-weight:700">胜率 ${pct(activeHero.win_rate)}</span>` : ''}
               </div>
-              <p class="muted" style="font-size:12px;margin-top:3px">
-                ${lastOcr ? (lastOcr.ok ? `最近一次本地 OCR：命中 ${lastOcr.matchedCount}/3 · 耗时 ${lastOcr.elapsedMs}ms` : `OCR 提示：${lastOcr.error}`) : '已就绪 · 识别到海克斯后将同时在游戏内弹出透明悬浮推荐'}
-              </p>
+              <div class="ocr-meta-bar">
+                ${
+                  lastOcr
+                    ? lastOcr.ok
+                      ? `<span class="ocr-badge">本地 OCR 命中 ${lastOcr.matchedCount}/3 · ${lastOcr.elapsedMs}ms</span>`
+                      : `<span class="muted">OCR 提示：${esc(lastOcr.error)}</span>`
+                    : '<span class="muted">已就绪 · 识别到海克斯后将同时在游戏内弹出透明悬浮推荐</span>'
+                }
+              </div>
             </div>
           </div>
           <div class="cta-row">
-            <button class="btn btn-gold btn-sm" data-act="scan-now">🔍 立即识别 (F8)</button>
-            <button class="btn btn-cyan btn-sm" data-act="toggle-overlay">🪟 显隐悬浮窗 (Alt+X)</button>
+            <button class="btn btn-gold btn-sm" data-act="scan-now">${ICONS.scan}<span>立即识别 (F8)</span></button>
+            <button class="btn btn-cyan btn-sm" data-act="toggle-overlay">${ICONS.overlay}<span>显隐悬浮窗 (Alt+X)</span></button>
             <button class="btn btn-ghost btn-sm" data-act="clear-live-hero">返回引导首页</button>
           </div>
         </div>
@@ -409,7 +457,18 @@ function renderLiveView() {
               </div>`
             : ''
         }
+
+        <div class="shortcut-hints">
+          <div class="shortcut-hints-group">
+            <span class="shortcut-hint-item"><kbd>F8</kbd> 重随立即重扫</span>
+            <span class="shortcut-hint-item"><kbd>Alt+X</kbd> 显隐游戏悬浮窗</span>
+            <span class="shortcut-hint-item"><kbd>Alt+1~3</kbd> 快速锁定对应卡位</span>
+          </div>
+          <span>${api?.platform === 'win32' ? 'WinRT 本地 OCR · 零注入只读模式' : '本地 OCR · 零注入只读模式'}</span>
+        </div>
       </div>
+
+      ${quickHeroDock}
     </div>`;
   }
 
@@ -447,9 +506,9 @@ function renderLiveView() {
         </div>
 
         <div class="cta-row">
-          <button class="btn btn-gold btn-lg" data-sim="champ-select">▶ 一键演练完整一局（30秒看懂效果）</button>
-          <button class="btn btn-cyan btn-lg" data-act="open-demo">🎮 打开三选一测试页，按 F8 实测 OCR</button>
-          <button class="btn btn-ghost" data-act="open-calibrator">🎯 框选校准</button>
+          <button class="btn btn-gold btn-lg" data-sim="champ-select">${ICONS.play}<span>一键演练完整一局（30秒看懂效果）</span></button>
+          <button class="btn btn-cyan btn-lg" data-act="open-demo">${ICONS.game}<span>打开三选一测试页，按 F8 实测 OCR</span></button>
+          <button class="btn btn-ghost" data-act="open-calibrator">${ICONS.target}<span>框选校准</span></button>
         </div>
       </section>
 
@@ -460,24 +519,24 @@ function renderLiveView() {
         </div>
         <div class="checklist">
           <div class="check-row">
-            <span class="check-left">📊 国服数据（${esc(patchText)}）</span>
+            <span class="check-left">${ICONS.chart}<span>国服数据（${esc(patchText)}）</span></span>
             <span class="check-badge ok">${esc(matchesText)}</span>
           </div>
           <div class="check-row">
-            <span class="check-left">👁 本地 OCR 引擎</span>
+            <span class="check-left">${ICONS.eye}<span>本地 OCR 引擎</span></span>
             <span class="check-badge ${ocrHealth.ready ? 'ok' : 'warn'}">${esc(ocrHealth.label)}</span>
           </div>
           <div class="check-row">
-            <span class="check-left">🪟 游戏内透明悬浮窗</span>
+            <span class="check-left">${ICONS.overlay}<span>游戏内透明悬浮窗</span></span>
             <span class="check-badge ${config?.overlayEnabled ? 'ok' : 'wait'}">${config?.overlayEnabled ? '已启用' : '已关闭'}</span>
           </div>
           <div class="check-row">
-            <span class="check-left">🎮 英雄联盟客户端</span>
+            <span class="check-left">${ICONS.game}<span>英雄联盟客户端</span></span>
             <span class="check-badge ${gameState?.connected ? 'ok' : 'wait'}">${gameState?.connected ? '已连接' : '等待启动'}</span>
           </div>
         </div>
-        <p class="muted" style="font-size:11.5px;line-height:1.5">
-          提示：当前在 Mac 上没有启动游戏时，点击左侧<strong>「一键演练」</strong>或<strong>「打开三选一测试页」</strong>即可零门槛真机验收透明悬浮窗与本地 Apple Vision OCR。
+        <p class="muted" style="font-size:11.5px;line-height:1.55">
+          提示：当前未启动游戏时，点击左侧<strong>「一键演练」</strong>或<strong>「打开三选一测试页」</strong>即可零门槛实机验收透明悬浮窗与本地 ${api?.platform === 'win32' ? 'WinRT' : 'Apple Vision'} OCR。
         </p>
       </aside>
     </div>
@@ -490,7 +549,7 @@ function renderLiveView() {
         </div>
         <button class="btn btn-ghost btn-sm" data-act="go-heroes">浏览全部 173 位英雄 →</button>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:9px">
+      <div class="quick-hero-grid">
         ${topHeroes
           .map(
             (h) => `<button class="master-item" style="border:1px solid var(--line);background:rgba(7,11,20,0.58);padding:9px" data-act="set-live-hero" data-id="${h.id}">
@@ -882,8 +941,8 @@ function renderSettingsView() {
           </select>
         </div>
         <div class="cta-row">
-          <button class="btn btn-gold" data-act="open-calibrator">🎯 打开可视化识别框校准器</button>
-          <button class="btn btn-cyan" data-act="open-demo">🎮 打开三选一测试页</button>
+          <button class="btn btn-gold" data-act="open-calibrator">${ICONS.target}<span>打开可视化识别框校准器</span></button>
+          <button class="btn btn-cyan" data-act="open-demo">${ICONS.game}<span>打开三选一测试页</span></button>
         </div>
       </section>
 

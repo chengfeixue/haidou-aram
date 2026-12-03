@@ -16,7 +16,7 @@
         --text: #edf3fb;
         --muted: #8ca1bf;
         --win: #3ce6a8;
-        font-family: Inter, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        font-family: 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', Inter, -apple-system, 'PingFang SC', sans-serif;
       }
       * { box-sizing: border-box; }
       body {
@@ -27,6 +27,21 @@
         display: flex;
         flex-direction: column;
       }
+      .win-tb {
+        display: none;
+        height: 36px;
+        flex: none;
+        align-items: center;
+        padding: 0 144px 0 16px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--line);
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--text);
+        -webkit-app-region: drag;
+        user-select: none;
+      }
+      body.is-win32 .win-tb { display: flex; }
       .bar {
         display: flex;
         align-items: center;
@@ -151,6 +166,7 @@
     </style>
   </head>
   <body>
+    <header class="win-tb">海斗图谱 · 海克斯识别区域校准器</header>
     <div class="bar">
       <div>
         <strong style="color:var(--gold-bright)">海克斯三选一标题区校准器</strong>
@@ -350,6 +366,9 @@
       });
 
       (async () => {
+        if (window.haidouDesktop?.platform === 'win32') {
+          document.body.classList.add('is-win32');
+        }
         const boot = await window.haidouDesktop.getBootstrap();
         rois = boot.config.rois.map((r) => ({ ...r }));
         currentDataUrl = makeSampleDataUrl();
