@@ -1,6 +1,6 @@
 {
   "name": "haidou-desktop",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "海斗图谱 PC 客户端 · 海克斯大乱斗选人对比与局内海克斯实时推荐",
   "main": "src/main/main.js",
   "scripts": {
