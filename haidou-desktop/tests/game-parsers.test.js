@@ -141,3 +141,40 @@ test('parses full Live Client Data 2999 payload', () => {
   assert.deepEqual(parsed.items, ['3153', '3124']);
   assert.equal(parsed.level, 11);
 });
+
+test('matches riotIdGameName/tagLine and never falls back to a random teammate in allPlayers[0]', () => {
+  const mockWithGameName = {
+    activePlayer: {
+      riotIdGameName: 'SnowPlayer',
+      riotIdTagLine: '8888',
+      summonerName: '',
+      level: 6,
+    },
+    allPlayers: [
+      {
+        riotId: 'Teammate#1111',
+        rawChampionName: 'game_character_displayname_Teemo',
+        championName: '提莫',
+        items: [],
+      },
+      {
+        riotId: 'snowplayer#8888',
+        rawChampionName: 'game_character_displayname_Yasuo',
+        championName: '亚索',
+        items: [{ itemID: 3031 }],
+      },
+    ],
+    gameData: { gameMode: 'KIWI', gameTime: 100 },
+  };
+  const matched = parseLiveGameData(mockWithGameName, stats.heroes);
+  assert.equal(matched.heroId, '157');
+
+  const unmatched = parseLiveGameData(
+    {
+      ...mockWithGameName,
+      activePlayer: { riotId: 'SomeoneElse#9999', summonerName: '', level: 6 },
+    },
+    stats.heroes,
+  );
+  assert.equal(unmatched.heroId, '');
+});
