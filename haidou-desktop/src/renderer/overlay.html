@@ -363,7 +363,7 @@
                   : ''
               }
               <div class="reason">${esc(item.reason)}</div>
-              <button class="lock-btn" data-act="lock" data-id="${esc(item.id)}">锁定为本局已选</button>
+              <button class="lock-btn" data-act="lock" data-id="${esc(item.id)}">锁定为已选 (Alt+${idx + 1})</button>
             </article>`;
           })
           .join('');

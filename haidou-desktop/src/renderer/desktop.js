@@ -78,25 +78,46 @@ function heroTier(rank, total) {
   return 'C';
 }
 
+let cachedRankedHeroes = [];
+let cachedHeroMap = new Map();
+let cachedAllAugments = [];
+
+function rebuildMemoCaches() {
+  if (stats?.heroes) {
+    const deltas = stats.comparison?.deltas || {};
+    cachedRankedHeroes = Object.entries(stats.heroes)
+      .map(([id, row]) => ({
+        id: String(id),
+        ...row,
+        deltaWin: deltas[id]?.win_rate ?? null,
+      }))
+      .sort((a, b) => (b.win_rate ?? 0) - (a.win_rate ?? 0))
+      .map((row, i, all) => ({
+        ...row,
+        winRank: i + 1,
+        tier: heroTier(i + 1, all.length),
+      }));
+    cachedHeroMap = new Map(cachedRankedHeroes.map((h) => [h.id, h]));
+  } else {
+    cachedRankedHeroes = [];
+    cachedHeroMap = new Map();
+  }
+  if (catalog?.augments) {
+    cachedAllAugments = Object.keys(catalog.augments)
+      .map(catalogAugment)
+      .filter(Boolean)
+      .sort((a, b) => (b.stats?.win_rate ?? 0) - (a.stats?.win_rate ?? 0));
+  } else {
+    cachedAllAugments = [];
+  }
+}
+
 function getRankedHeroes() {
-  if (!stats?.heroes) return [];
-  const deltas = stats.comparison?.deltas || {};
-  return Object.entries(stats.heroes)
-    .map(([id, row]) => ({
-      id: String(id),
-      ...row,
-      deltaWin: deltas[id]?.win_rate ?? null,
-    }))
-    .sort((a, b) => (b.win_rate ?? 0) - (a.win_rate ?? 0))
-    .map((row, i, all) => ({
-      ...row,
-      winRank: i + 1,
-      tier: heroTier(i + 1, all.length),
-    }));
+  return cachedRankedHeroes;
 }
 
 function getHeroMap() {
-  return new Map(getRankedHeroes().map((h) => [h.id, h]));
+  return cachedHeroMap;
 }
 
 function cardData(aid) {
@@ -122,11 +143,7 @@ function catalogAugment(aid) {
 }
 
 function getAllAugments() {
-  if (!catalog?.augments) return [];
-  return Object.keys(catalog.augments)
-    .map(catalogAugment)
-    .filter(Boolean)
-    .sort((a, b) => (b.stats?.win_rate ?? 0) - (a.stats?.win_rate ?? 0));
+  return cachedAllAugments;
 }
 
 function rarityTag(r) {
@@ -1057,6 +1074,7 @@ async function loadData() {
   catalog = c;
   stats = s;
   status = st;
+  rebuildMemoCaches();
 }
 
 // ==================== BOOTSTRAP ====================

@@ -23,6 +23,20 @@ const { GameWatcher } = require('./game-watcher');
 const { OcrEngine } = require('./ocr-engine');
 const { evaluateAugmentOffers } = require('../shared/recommender');
 
+// Enforce single instance so rapid double-clicks on Windows never launch duplicate apps
+const gotSingleLock = app.requestSingleInstanceLock();
+if (!gotSingleLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+}
+
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -108,17 +122,17 @@ function startLocalWebServer() {
       const urlPath = (req.url || '/').split('?')[0];
       if (urlPath.startsWith('/data/') && urlPath.endsWith('.json')) {
         const key = path.basename(urlPath, '.json');
-        const data = dataService.getData();
-        const payload = data[key];
-        if (!payload) {
+        const buf = dataService.getRawBuffer(key);
+        if (!buf) {
           res.writeHead(404);
           return res.end('Not found');
         }
         res.writeHead(200, {
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': 'no-cache',
+          'Content-Length': buf.length,
         });
-        return res.end(JSON.stringify(payload));
+        return res.end(buf);
       }
 
       const rel = urlPath === '/' ? 'desktop.html' : urlPath.replace(/^\/+/, '');
@@ -164,6 +178,7 @@ function createMainWindow() {
     height: 820,
     minWidth: 920,
     minHeight: 620,
+    show: false,
     backgroundColor: '#070b14',
     title: '海斗图谱 Desktop · 海克斯大乱斗实时助手',
     icon: fs.existsSync(appIconPath) ? appIconPath : undefined,
@@ -172,6 +187,10 @@ function createMainWindow() {
       contextIsolation: true,
       nodeIntegration: false,
     },
+  });
+
+  mainWindow.once('ready-to-show', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show();
   });
 
   mainWindow.loadURL(`http://127.0.0.1:${webPort}/desktop.html`);
@@ -214,8 +233,18 @@ function createOverlayWindow() {
 
   overlayWindow.setAlwaysOnTop(true, 'screen-saver');
   overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  overlayWindow.setIgnoreMouseEvents(true, { forward: true });
+  // CRITICAL for Windows: NEVER pass { forward: true } on win32!
+  // { forward: true } installs a global WH_MOUSE_LL hook that freezes the OS mouse cursor on lag.
+  // Pure setIgnoreMouseEvents(true) uses zero-overhead WS_EX_TRANSPARENT click-through!
+  if (process.platform === 'win32') {
+    overlayWindow.setIgnoreMouseEvents(true);
+  } else {
+    overlayWindow.setIgnoreMouseEvents(true, { forward: true });
+  }
   overlayWindow.loadFile(path.join(__dirname, '../renderer/overlay.html'));
+  overlayWindow.on('closed', () => {
+    overlayWindow = null;
+  });
 }
 
 function showOverlay() {
@@ -344,6 +373,20 @@ function registerShortcuts() {
       mainWindow.show();
       mainWindow.focus();
     }
+  });
+  // Instant keyboard lock for overlay cards 1/2/3 (zero mouse interference on Windows!)
+  [0, 1, 2].forEach((idx) => {
+    safeRegister(`Alt+${idx + 1}`, () => {
+      const offer = lastRecommendation?.offers?.[idx];
+      if (!offer || offer.empty || !offer.id) return;
+      if (!ownedAugments.includes(offer.id) && ownedAugments.length < 4) {
+        ownedAugments.push(offer.id);
+      }
+      lastOffers = [];
+      lastOfferSignature = '';
+      hideOverlay();
+      recomputeAndBroadcast(0);
+    });
   });
 }
 
@@ -545,6 +588,8 @@ function wireIpc() {
   ipcMain.handle('haidou:open-demo-game', openDemoGame);
 
   ipcMain.on('haidou:overlay-passthrough', (_e, ignore) => {
+    // On Windows keep pure WS_EX_TRANSPARENT without WH_MOUSE_LL forward hook
+    if (process.platform === 'win32') return;
     if (overlayWindow && !overlayWindow.isDestroyed()) {
       overlayWindow.setIgnoreMouseEvents(Boolean(ignore), { forward: true });
     }
@@ -622,6 +667,7 @@ app.whenReady().then(async () => {
     cacheDir: path.join(userDataDir, 'cache'),
     getServerUrl: () => configStore.get().serverUrl,
   });
+  await dataService.init();
 
   gameWatcher = new GameWatcher({
     getStats: () => dataService.getData().stats,
@@ -635,7 +681,7 @@ app.whenReady().then(async () => {
   await startLocalWebServer();
   wireIpc();
   createMainWindow();
-  createOverlayWindow();
+  // Lazy-create overlayWindow ONLY when needed (prevents startup GPU/mouse-hook overhead on Windows)
   createTray();
   registerShortcuts();
 
@@ -662,8 +708,12 @@ app.whenReady().then(async () => {
   });
 
   dataService.startAutoRefresh();
-  gameWatcher.start();
-  startAutoScanLoop();
+  setTimeout(() => {
+    if (!isQuitting) {
+      gameWatcher.start(2500);
+      startAutoScanLoop();
+    }
+  }, 1500);
 
   app.on('activate', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {

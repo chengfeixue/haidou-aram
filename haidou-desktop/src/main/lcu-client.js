@@ -1,7 +1,7 @@
 'use strict';
 
 const { execFile } = require('node:child_process');
-const fs = require('node:fs');
+const fsp = require('node:fs/promises');
 const https = require('node:https');
 const path = require('node:path');
 
@@ -32,7 +32,7 @@ function parseLockfile(content = '') {
 
 function getCandidateLockfilePaths() {
   if (process.platform === 'win32') {
-    const drives = ['C', 'D', 'E', 'F', 'G'];
+    const drives = ['C', 'D', 'E'];
     const suffixes = [
       'WeGameApps\\英雄联盟\\LeagueClient\\lockfile',
       'Program Files\\腾讯游戏\\英雄联盟\\LeagueClient\\lockfile',
@@ -53,7 +53,7 @@ function getCandidateLockfilePaths() {
   return [];
 }
 
-function discoverFromLockfiles(customLolDir = '') {
+async function discoverFromLockfiles(customLolDir = '') {
   const candidates = [];
   if (customLolDir) {
     candidates.push(path.join(customLolDir, 'lockfile'));
@@ -63,12 +63,11 @@ function discoverFromLockfiles(customLolDir = '') {
 
   for (const fp of candidates) {
     try {
-      if (!fs.existsSync(fp)) continue;
-      const content = fs.readFileSync(fp, 'utf-8');
+      const content = await fsp.readFile(fp, 'utf-8');
       const parsed = parseLockfile(content);
       if (parsed) return parsed;
     } catch {
-      // Ignore unreadable lockfile paths
+      // File missing or unreadable; continue non-blockingly
     }
   }
   return null;
@@ -80,7 +79,6 @@ function parseChampSelectSession(session) {
   const me = session.myTeam.find((member) => member.cellId === localCellId);
   let heroId = me?.championId ? String(me.championId) : '';
 
-  // If not locked yet, inspect hover intent in actions
   if ((!heroId || heroId === '0') && Array.isArray(session.actions)) {
     for (const group of session.actions) {
       if (!Array.isArray(group)) continue;
@@ -105,6 +103,24 @@ function parseChampSelectSession(session) {
     heroId,
     benchHeroIds: [...new Set(benchHeroIds)],
   };
+}
+
+/**
+ * Ultra-lightweight check on Windows (~15ms, NO PowerShell / NO WMI / NO AMSI scan!)
+ * to see if LeagueClientUx.exe is even running before ever touching PowerShell.
+ */
+function isWinLeagueClientRunning() {
+  return new Promise((resolve) => {
+    execFile(
+      'tasklist.exe',
+      ['/FI', 'IMAGENAME eq LeagueClientUx.exe', '/NH', '/FO', 'CSV'],
+      { timeout: 2500, windowsHide: true },
+      (err, stdout) => {
+        if (err || !stdout) return resolve(false);
+        resolve(stdout.toLowerCase().includes('leagueclientux.exe'));
+      },
+    );
+  });
 }
 
 function discoverLcuFromProcess() {
@@ -139,10 +155,17 @@ function discoverLcuFromProcess() {
 }
 
 async function discoverLcuCredentials(customLolDir = '') {
-  const fromProc = await discoverLcuFromProcess();
-  if (fromProc) return fromProc;
-  // Fallback: read LeagueClient\lockfile (works even when WeGame runs elevated on Windows!)
-  return discoverFromLockfiles(customLolDir);
+  // 1. Zero-process async lockfile check first (instant, 0% CPU!)
+  const fromLock = await discoverFromLockfiles(customLolDir);
+  if (fromLock) return fromLock;
+
+  // 2. On Windows, ONLY query PowerShell if tasklist confirms LeagueClientUx.exe is actually running!
+  if (process.platform === 'win32') {
+    const running = await isWinLeagueClientRunning();
+    if (!running) return null;
+  }
+
+  return discoverLcuFromProcess();
 }
 
 function lcuGet(creds, endpoint, timeoutMs = 2000) {
@@ -196,7 +219,8 @@ class LcuClient {
   async poll() {
     const now = Date.now();
     if (!this.creds) {
-      if (now - this.lastDiscoverAt < 4000) return { connected: false };
+      // Gentle 6s idle backoff so background discovery uses ~0% CPU
+      if (now - this.lastDiscoverAt < 6000) return { connected: false };
       this.lastDiscoverAt = now;
       this.creds = await discoverLcuCredentials(this.getLolDir());
       if (!this.creds) return { connected: false };

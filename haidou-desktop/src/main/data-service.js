@@ -2,26 +2,27 @@
 
 const EventEmitter = require('node:events');
 const fs = require('node:fs');
+const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { buildAugmentIndex } = require('../shared/augment-matcher');
 
-function readJsonSafe(filePath) {
+async function readJsonWithBuffer(filePath) {
   try {
-    if (!fs.existsSync(filePath)) return null;
-    return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    const buf = await fsp.readFile(filePath);
+    return { buf, json: JSON.parse(buf.toString('utf-8')) };
   } catch {
     return null;
   }
 }
 
-function writeJsonAtomic(filePath, payload) {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const tmp = `${filePath}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(payload), 'utf-8');
-  fs.renameSync(tmp, filePath);
+async function writeBufferAtomic(filePath, buf) {
+  await fsp.mkdir(path.dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  await fsp.writeFile(tmp, buf);
+  await fsp.rename(tmp, filePath);
 }
 
-async function fetchJson(url, timeoutMs = 12000) {
+async function fetchBuffer(url, timeoutMs = 12000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -30,7 +31,8 @@ async function fetchJson(url, timeoutMs = 12000) {
       signal: controller.signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
+    const arr = await res.arrayBuffer();
+    return Buffer.from(arr);
   } finally {
     clearTimeout(timer);
   }
@@ -45,28 +47,45 @@ class DataService extends EventEmitter {
     this.catalog = null;
     this.stats = null;
     this.status = null;
+    this.rawBuffers = { catalog: null, stats: null, status: null };
     this.augmentIndex = [];
     this.source = 'bundled';
     this.lastError = null;
     this.timer = null;
-
-    this._loadLocal();
+    this.initDelayTimer = null;
   }
 
-  _loadLocal() {
-    const cachedStatus = readJsonSafe(path.join(this.cacheDir, 'status.json'));
-    const bundledStatus = readJsonSafe(path.join(this.bundledDataDir, 'status.json'));
+  /**
+   * Non-blocking async load of cached or bundled JSON snapshots + raw HTTP buffers.
+   */
+  async init() {
+    const [cachedStatus, bundledStatus] = await Promise.all([
+      readJsonWithBuffer(path.join(this.cacheDir, 'status.json')),
+      readJsonWithBuffer(path.join(this.bundledDataDir, 'status.json')),
+    ]);
 
     const useCache =
       cachedStatus &&
       fs.existsSync(path.join(this.cacheDir, 'catalog.json')) &&
       fs.existsSync(path.join(this.cacheDir, 'stats.json')) &&
-      (!bundledStatus || (cachedStatus.checkedAt || '') >= (bundledStatus.checkedAt || ''));
+      (!bundledStatus ||
+        (cachedStatus.json.checkedAt || '') >= (bundledStatus.json.checkedAt || ''));
 
     const dir = useCache ? this.cacheDir : this.bundledDataDir;
-    this.catalog = readJsonSafe(path.join(dir, 'catalog.json'));
-    this.stats = readJsonSafe(path.join(dir, 'stats.json'));
-    this.status = readJsonSafe(path.join(dir, 'status.json'));
+    const [catRes, statsRes, statusRes] = await Promise.all([
+      readJsonWithBuffer(path.join(dir, 'catalog.json')),
+      readJsonWithBuffer(path.join(dir, 'stats.json')),
+      Promise.resolve(useCache ? cachedStatus : bundledStatus),
+    ]);
+
+    this.catalog = catRes?.json || null;
+    this.stats = statsRes?.json || null;
+    this.status = statusRes?.json || null;
+    this.rawBuffers = {
+      catalog: catRes?.buf || null,
+      stats: statsRes?.buf || null,
+      status: statusRes?.buf || null,
+    };
     this.source = useCache ? 'cache' : 'bundled';
     this.augmentIndex = buildAugmentIndex(this.catalog);
   }
@@ -82,12 +101,17 @@ class DataService extends EventEmitter {
     };
   }
 
+  getRawBuffer(key) {
+    return this.rawBuffers[key] || null;
+  }
+
   async syncNow() {
     const base = String(this.getServerUrl() || '').replace(/\/+$/, '');
     if (!base) return { updated: false, source: this.source };
 
     try {
-      const remoteStatus = await fetchJson(`${base}/data/status.json`, 8000);
+      const statusBuf = await fetchBuffer(`${base}/data/status.json`, 8000);
+      const remoteStatus = JSON.parse(statusBuf.toString('utf-8'));
       const needsRefresh =
         !this.status ||
         remoteStatus.build !== this.status.build ||
@@ -97,17 +121,22 @@ class DataService extends EventEmitter {
         !this.stats;
 
       if (needsRefresh) {
-        const [remoteCatalog, remoteStats] = await Promise.all([
-          fetchJson(`${base}/data/catalog.json`, 20000),
-          fetchJson(`${base}/data/stats.json`, 25000),
+        const [catBuf, statsBuf] = await Promise.all([
+          fetchBuffer(`${base}/data/catalog.json`, 20000),
+          fetchBuffer(`${base}/data/stats.json`, 25000),
         ]);
+        const remoteCatalog = JSON.parse(catBuf.toString('utf-8'));
+        const remoteStats = JSON.parse(statsBuf.toString('utf-8'));
         if (remoteCatalog?.augments && remoteStats?.heroes) {
-          writeJsonAtomic(path.join(this.cacheDir, 'catalog.json'), remoteCatalog);
-          writeJsonAtomic(path.join(this.cacheDir, 'stats.json'), remoteStats);
-          writeJsonAtomic(path.join(this.cacheDir, 'status.json'), remoteStatus);
+          await Promise.all([
+            writeBufferAtomic(path.join(this.cacheDir, 'catalog.json'), catBuf),
+            writeBufferAtomic(path.join(this.cacheDir, 'stats.json'), statsBuf),
+            writeBufferAtomic(path.join(this.cacheDir, 'status.json'), statusBuf),
+          ]);
           this.catalog = remoteCatalog;
           this.stats = remoteStats;
           this.status = remoteStatus;
+          this.rawBuffers = { catalog: catBuf, stats: statsBuf, status: statusBuf };
           this.augmentIndex = buildAugmentIndex(this.catalog);
           this.source = 'remote';
           this.lastError = null;
@@ -116,6 +145,7 @@ class DataService extends EventEmitter {
         }
       } else {
         this.status = remoteStatus;
+        this.rawBuffers.status = statusBuf;
         this.source = 'remote';
         this.lastError = null;
       }
@@ -127,7 +157,11 @@ class DataService extends EventEmitter {
   }
 
   startAutoRefresh(intervalMs = 30 * 60 * 1000) {
-    this.syncNow().catch(() => {});
+    // Delay initial background sync slightly so UI renders immediately without contention
+    if (this.initDelayTimer) clearTimeout(this.initDelayTimer);
+    this.initDelayTimer = setTimeout(() => {
+      this.syncNow().catch(() => {});
+    }, 3500);
     if (this.timer) clearInterval(this.timer);
     this.timer = setInterval(() => {
       this.syncNow().catch(() => {});
@@ -135,7 +169,9 @@ class DataService extends EventEmitter {
   }
 
   stop() {
+    if (this.initDelayTimer) clearTimeout(this.initDelayTimer);
     if (this.timer) clearInterval(this.timer);
+    this.initDelayTimer = null;
     this.timer = null;
   }
 }
