@@ -11,6 +11,7 @@ const {
   ipcMain,
   nativeImage,
   screen,
+  shell,
 } = require('electron');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -21,6 +22,7 @@ const { ConfigStore } = require('./config-store');
 const { DataService } = require('./data-service');
 const { GameWatcher } = require('./game-watcher');
 const { OcrEngine } = require('./ocr-engine');
+const { AppUpdater } = require('./updater');
 const { evaluateAugmentOffers } = require('../shared/recommender');
 
 // Enforce single instance so rapid double-clicks on Windows never launch duplicate apps
@@ -50,6 +52,7 @@ let configStore;
 let dataService;
 let gameWatcher;
 let ocrEngine;
+let appUpdater;
 let webServer;
 let webPort = 0;
 
@@ -584,6 +587,7 @@ function wireIpc() {
           ? { ready: fs.existsSync(winScript), label: fs.existsSync(winScript) ? 'WinRT OCR 就绪' : '缺少 OCR 脚本' }
           : { ready: false, label: '当前系统不支持' };
     return {
+      appVersion: app.getVersion(),
       config: configStore.get(),
       gameState: gameWatcher.getState(),
       dataInfo: {
@@ -596,6 +600,7 @@ function wireIpc() {
       ownedAugments: [...ownedAugments],
       recommendation: lastRecommendation,
       champSelectSummary: buildChampSelectSummary(gameWatcher.getState()),
+      updateState: appUpdater?.getState() || null,
       displays: screen.getAllDisplays().map((d, idx) => ({
         id: String(d.id),
         label: `显示器 ${idx + 1} (${d.size.width}×${d.size.height})`,
@@ -618,6 +623,38 @@ function wireIpc() {
   });
 
   ipcMain.handle('haidou:sync-data', () => dataService.syncNow());
+  ipcMain.handle('haidou:check-update', async () => {
+    if (!appUpdater) return { status: 'error', error: '更新模块未初始化' };
+    const st = await appUpdater.checkForUpdates();
+    broadcast('haidou:update-status', st);
+    return st;
+  });
+  ipcMain.handle('haidou:download-update', async () => {
+    if (!appUpdater) return { ok: false, error: '更新模块未初始化' };
+    try {
+      const res = await appUpdater.downloadAndInstall({
+        onProgress: (st) => broadcast('haidou:update-status', st),
+      });
+      broadcast('haidou:update-status', appUpdater.getState());
+      if (res?.ok) {
+        setTimeout(() => {
+          isQuitting = true;
+          app.quit();
+        }, 700);
+      }
+      return res;
+    } catch (err) {
+      const st = appUpdater.getState();
+      broadcast('haidou:update-status', st);
+      return { ok: false, error: err?.message || '更新失败' };
+    }
+  });
+  ipcMain.handle('haidou:open-external', async (_e, rawUrl) => {
+    const url = String(rawUrl || '').trim();
+    if (!/^https:\/\/[a-zA-Z0-9.-]+/.test(url)) return { ok: false };
+    await shell.openExternal(url);
+    return { ok: true };
+  });
   ipcMain.handle('haidou:scan-now', () => runScan({ manual: true }));
 
   ipcMain.handle('haidou:capture-preview', async () => {
@@ -809,6 +846,11 @@ app.whenReady().then(async () => {
     getAugmentIndex: () => dataService.getData().augmentIndex,
   });
 
+  appUpdater = new AppUpdater({
+    currentVersion: app.getVersion(),
+    getRepo: () => configStore.get().updateRepo || 'kaifa5ji/snow',
+  });
+
   await startLocalWebServer();
   wireIpc();
   createMainWindow();
@@ -858,6 +900,14 @@ app.whenReady().then(async () => {
   });
 
   dataService.startAutoRefresh();
+  setTimeout(() => {
+    if (!isQuitting && configStore.get().autoCheckUpdate !== false) {
+      appUpdater
+        .checkForUpdates()
+        .then((st) => broadcast('haidou:update-status', st))
+        .catch(() => {});
+    }
+  }, 8000);
   setTimeout(() => {
     if (!isQuitting) {
       gameWatcher.start(2500);

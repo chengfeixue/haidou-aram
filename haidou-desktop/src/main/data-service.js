@@ -6,6 +6,11 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { buildAugmentIndex } = require('../shared/augment-matcher');
 
+const DEFAULT_PUBLIC_MIRRORS = [
+  'https://cdn.jsdelivr.net/gh/kaifa5ji/snow@main/haidou/dist',
+  'https://raw.githubusercontent.com/kaifa5ji/snow/main/haidou/dist',
+];
+
 async function readJsonWithBuffer(filePath) {
   try {
     const buf = await fsp.readFile(filePath);
@@ -106,54 +111,59 @@ class DataService extends EventEmitter {
   }
 
   async syncNow() {
-    const base = String(this.getServerUrl() || '').replace(/\/+$/, '');
-    if (!base) return { updated: false, source: this.source };
+    const customBase = String(this.getServerUrl() || '').replace(/\/+$/, '');
+    const candidates = customBase ? [customBase, ...DEFAULT_PUBLIC_MIRRORS] : DEFAULT_PUBLIC_MIRRORS;
+    let lastErr = null;
 
-    try {
-      const statusBuf = await fetchBuffer(`${base}/data/status.json`, 8000);
-      const remoteStatus = JSON.parse(statusBuf.toString('utf-8'));
-      const needsRefresh =
-        !this.status ||
-        remoteStatus.build !== this.status.build ||
-        remoteStatus.stats !== this.status.stats ||
-        remoteStatus.patch !== this.status.patch ||
-        !this.catalog ||
-        !this.stats;
+    for (const base of candidates) {
+      try {
+        const statusBuf = await fetchBuffer(`${base}/data/status.json`, 10000);
+        const remoteStatus = JSON.parse(statusBuf.toString('utf-8'));
+        const needsRefresh =
+          !this.status ||
+          remoteStatus.build !== this.status.build ||
+          remoteStatus.stats !== this.status.stats ||
+          remoteStatus.patch !== this.status.patch ||
+          !this.catalog ||
+          !this.stats;
 
-      if (needsRefresh) {
-        const [catBuf, statsBuf] = await Promise.all([
-          fetchBuffer(`${base}/data/catalog.json`, 20000),
-          fetchBuffer(`${base}/data/stats.json`, 25000),
-        ]);
-        const remoteCatalog = JSON.parse(catBuf.toString('utf-8'));
-        const remoteStats = JSON.parse(statsBuf.toString('utf-8'));
-        if (remoteCatalog?.augments && remoteStats?.heroes) {
-          await Promise.all([
-            writeBufferAtomic(path.join(this.cacheDir, 'catalog.json'), catBuf),
-            writeBufferAtomic(path.join(this.cacheDir, 'stats.json'), statsBuf),
-            writeBufferAtomic(path.join(this.cacheDir, 'status.json'), statusBuf),
+        if (needsRefresh) {
+          const [catBuf, statsBuf] = await Promise.all([
+            fetchBuffer(`${base}/data/catalog.json`, 45000),
+            fetchBuffer(`${base}/data/stats.json`, 90000),
           ]);
-          this.catalog = remoteCatalog;
-          this.stats = remoteStats;
+          const remoteCatalog = JSON.parse(catBuf.toString('utf-8'));
+          const remoteStats = JSON.parse(statsBuf.toString('utf-8'));
+          if (remoteCatalog?.augments && remoteStats?.heroes) {
+            await Promise.all([
+              writeBufferAtomic(path.join(this.cacheDir, 'catalog.json'), catBuf),
+              writeBufferAtomic(path.join(this.cacheDir, 'stats.json'), statsBuf),
+              writeBufferAtomic(path.join(this.cacheDir, 'status.json'), statusBuf),
+            ]);
+            this.catalog = remoteCatalog;
+            this.stats = remoteStats;
+            this.status = remoteStatus;
+            this.rawBuffers = { catalog: catBuf, stats: statsBuf, status: statusBuf };
+            this.augmentIndex = buildAugmentIndex(this.catalog);
+            this.source = 'remote';
+            this.lastError = null;
+            this.emit('updated', this.getData());
+            return { updated: true, source: 'remote', patch: remoteStatus.patch };
+          }
+        } else {
           this.status = remoteStatus;
-          this.rawBuffers = { catalog: catBuf, stats: statsBuf, status: statusBuf };
-          this.augmentIndex = buildAugmentIndex(this.catalog);
+          this.rawBuffers.status = statusBuf;
           this.source = 'remote';
           this.lastError = null;
-          this.emit('updated', this.getData());
-          return { updated: true, source: 'remote', patch: remoteStatus.patch };
         }
-      } else {
-        this.status = remoteStatus;
-        this.rawBuffers.status = statusBuf;
-        this.source = 'remote';
-        this.lastError = null;
+        return { updated: false, source: 'remote', patch: remoteStatus.patch };
+      } catch (err) {
+        lastErr = err;
       }
-      return { updated: false, source: 'remote', patch: remoteStatus.patch };
-    } catch (err) {
-      this.lastError = err.message;
-      return { updated: false, source: this.source, error: err.message };
     }
+
+    this.lastError = lastErr?.message || '同步失败';
+    return { updated: false, source: this.source, error: this.lastError };
   }
 
   startAutoRefresh(intervalMs = 30 * 60 * 1000) {

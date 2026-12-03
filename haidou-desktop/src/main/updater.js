@@ -1,0 +1,242 @@
+'use strict';
+
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+
+function parseVersion(ver = '') {
+  const cleaned = String(ver).trim().replace(/^v/i, '').split('-')[0];
+  const parts = cleaned.split('.').map((n) => Number.parseInt(n, 10));
+  if (!parts.length || parts.some((n) => !Number.isFinite(n))) return null;
+  return [parts[0] || 0, parts[1] || 0, parts[2] || 0];
+}
+
+function compareVersions(latest, current) {
+  const a = parseVersion(latest);
+  const b = parseVersion(current);
+  if (!a || !b) return 0;
+  for (let i = 0; i < 3; i++) {
+    if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;
+  }
+  return 0;
+}
+
+function pickWindowsAsset(assets = []) {
+  if (!Array.isArray(assets) || !assets.length) return null;
+  const exes = assets.filter(
+    (a) => a && typeof a.name === 'string' && /\.exe$/i.test(a.name) && a.browser_download_url,
+  );
+  if (!exes.length) return null;
+  const setup = exes.find((a) => /setup/i.test(a.name));
+  if (setup) return setup;
+  const portable = exes.find((a) => /portable/i.test(a.name));
+  if (portable) return portable;
+  return exes[0];
+}
+
+class AppUpdater {
+  constructor({ currentVersion, getRepo, platform = process.platform }) {
+    this.currentVersion = String(currentVersion || '0.0.0');
+    this.getRepo = getRepo || (() => 'kaifa5ji/snow');
+    this.platform = platform;
+    this.state = {
+      status: 'idle', // idle | checking | available | up-to-date | downloading | ready | error
+      currentVersion: this.currentVersion,
+      latestVersion: '',
+      hasUpdate: false,
+      releaseNotes: '',
+      publishedAt: '',
+      releaseUrl: '',
+      downloadUrl: '',
+      fileName: '',
+      size: 0,
+      percent: 0,
+      receivedBytes: 0,
+      totalBytes: 0,
+      error: '',
+      checkedAt: '',
+    };
+  }
+
+  getState() {
+    return { ...this.state };
+  }
+
+  _setState(patch) {
+    this.state = { ...this.state, ...patch };
+    return this.getState();
+  }
+
+  async checkForUpdates() {
+    const repo = String(this.getRepo() || 'kaifa5ji/snow').trim();
+    const releasePageFallback = `https://github.com/${repo}/releases`;
+    this._setState({ status: 'checking', error: '' });
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': `Haidou-Desktop/${this.currentVersion}`,
+        },
+        signal: controller.signal,
+      });
+
+      if (res.status === 404) {
+        return this._setState({
+          status: 'up-to-date',
+          hasUpdate: false,
+          latestVersion: this.currentVersion,
+          releaseUrl: releasePageFallback,
+          checkedAt: new Date().toISOString(),
+          error: '',
+        });
+      }
+      if (!res.ok) {
+        throw new Error(`GitHub API HTTP ${res.status}`);
+      }
+
+      const rel = await res.json();
+      const latestVersion = String(rel.tag_name || rel.name || '').replace(/^v/i, '') || this.currentVersion;
+      const hasUpdate = compareVersions(latestVersion, this.currentVersion) > 0;
+      const winAsset = this.platform === 'win32' ? pickWindowsAsset(rel.assets) : null;
+
+      return this._setState({
+        status: hasUpdate ? 'available' : 'up-to-date',
+        hasUpdate,
+        latestVersion,
+        releaseNotes: String(rel.body || '').trim(),
+        publishedAt: String(rel.published_at || ''),
+        releaseUrl: String(rel.html_url || releasePageFallback),
+        downloadUrl: winAsset?.browser_download_url || '',
+        fileName: winAsset?.name || '',
+        size: Number(winAsset?.size || 0),
+        checkedAt: new Date().toISOString(),
+        error: '',
+      });
+    } catch (err) {
+      return this._setState({
+        status: 'error',
+        error: err?.name === 'AbortError' ? '检测更新超时，请稍后重试' : err?.message || '检测更新失败',
+        releaseUrl: releasePageFallback,
+        checkedAt: new Date().toISOString(),
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async downloadAndInstall({ onProgress } = {}) {
+    if (!this.state.downloadUrl) {
+      await this.checkForUpdates();
+    }
+    const { downloadUrl, fileName, size, latestVersion } = this.state;
+    if (!downloadUrl) {
+      throw new Error('当前版本未找到 Windows 安装包，请前往 GitHub Releases 手动下载');
+    }
+
+    const safeName = (fileName || `Haidou-${latestVersion || 'latest'}-Setup.exe`).replace(
+      /[^a-zA-Z0-9._-]/g,
+      '_',
+    );
+    const destPath = path.join(os.tmpdir(), safeName);
+    const tmpPath = `${destPath}.${process.pid}.part`;
+
+    const emitProgress = (patch) => {
+      const next = this._setState(patch);
+      if (typeof onProgress === 'function') onProgress(next);
+    };
+
+    emitProgress({
+      status: 'downloading',
+      percent: 0,
+      receivedBytes: 0,
+      totalBytes: size || 0,
+      error: '',
+    });
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5 * 60 * 1000);
+    let writeStream = null;
+    try {
+      const res = await fetch(downloadUrl, {
+        headers: { 'User-Agent': `Haidou-Desktop/${this.currentVersion}` },
+        redirect: 'follow',
+        signal: controller.signal,
+      });
+      if (!res.ok || !res.body) {
+        throw new Error(`下载安装包失败（HTTP ${res.status}）`);
+      }
+
+      const headerLen = Number(res.headers.get('content-length') || 0);
+      const totalBytes = headerLen || size || 0;
+      let receivedBytes = 0;
+      let lastEmitAt = 0;
+
+      writeStream = fs.createWriteStream(tmpPath);
+      const reader = res.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const buf = Buffer.from(value);
+        receivedBytes += buf.length;
+        if (!writeStream.write(buf)) {
+          await new Promise((resolve) => writeStream.once('drain', resolve));
+        }
+        const now = Date.now();
+        if (now - lastEmitAt >= 120) {
+          lastEmitAt = now;
+          const percent = totalBytes > 0 ? Math.min(99, Math.round((receivedBytes / totalBytes) * 100)) : 0;
+          emitProgress({ status: 'downloading', percent, receivedBytes, totalBytes });
+        }
+      }
+
+      await new Promise((resolve, reject) => {
+        writeStream.end((err) => (err ? reject(err) : resolve()));
+      });
+      writeStream = null;
+
+      const stat = await fsp.stat(tmpPath);
+      if (!stat.size || (totalBytes > 0 && stat.size < totalBytes * 0.98)) {
+        throw new Error('下载的安装包不完整，请重试');
+      }
+
+      await fsp.rename(tmpPath, destPath);
+      emitProgress({
+        status: 'ready',
+        percent: 100,
+        receivedBytes: stat.size,
+        totalBytes: stat.size,
+      });
+
+      const child = spawn(destPath, [], {
+        detached: true,
+        stdio: 'ignore',
+      });
+      child.unref();
+      return { ok: true, installerPath: destPath };
+    } catch (err) {
+      if (writeStream) {
+        try {
+          writeStream.destroy();
+        } catch {}
+      }
+      await fsp.unlink(tmpPath).catch(() => {});
+      const msg = err?.name === 'AbortError' ? '下载超时，请重试或前往发布页下载' : err?.message || '下载更新失败';
+      emitProgress({ status: 'error', error: msg });
+      throw new Error(msg);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
+
+module.exports = {
+  AppUpdater,
+  compareVersions,
+  parseVersion,
+  pickWindowsAsset,
+};

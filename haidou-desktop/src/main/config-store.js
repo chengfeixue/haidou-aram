@@ -12,7 +12,9 @@ const DEFAULT_ROIS = [
 ];
 
 const DEFAULT_CONFIG = {
-  serverUrl: 'http://47.101.35.248',
+  serverUrl: '',
+  updateRepo: 'kaifa5ji/snow',
+  autoCheckUpdate: true,
   autoScan: true,
   scanIntervalMs: 850,
   overlayEnabled: true,
