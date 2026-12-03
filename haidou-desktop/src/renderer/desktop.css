@@ -715,6 +715,25 @@ select.input option {
   gap: 14px;
 }
 
+.offers-grid.has-four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.offers-grid.has-four .offer-card {
+  padding: 13px;
+  gap: 10px;
+}
+
+.offers-grid.has-four .metrics-3 {
+  padding: 8px;
+  gap: 6px;
+}
+
+.offers-grid.has-four .metrics-3 strong {
+  font-size: 13.5px;
+}
+
 .offer-card {
   border-radius: 13px;
   border: 1px solid var(--line);
@@ -1149,9 +1168,14 @@ select.input option {
   overflow-y: auto;
 }
 
+@media (max-width: 1240px) {
+  .offers-grid.has-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 1040px) {
   .dash-hero { grid-template-columns: 1fr; }
   .offers-grid { grid-template-columns: 1fr; }
+  .offers-grid.has-four { grid-template-columns: 1fr; }
   .build-row { grid-template-columns: repeat(3, 1fr); }
   .settings-grid { grid-template-columns: 1fr; }
   .quick-hero-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
