@@ -7,8 +7,8 @@ const path = require('node:path');
 const { buildAugmentIndex } = require('../shared/augment-matcher');
 
 const DEFAULT_PUBLIC_MIRRORS = [
-  'https://cdn.jsdelivr.net/gh/kaifa5ji/snow@main/haidou/dist',
-  'https://raw.githubusercontent.com/kaifa5ji/snow/main/haidou/dist',
+  'https://cdn.jsdelivr.net/gh/chengfeixue/haidou-aram@main/haidou/dist',
+  'https://raw.githubusercontent.com/chengfeixue/haidou-aram/main/haidou/dist',
 ];
 
 async function readJsonWithBuffer(filePath) {
