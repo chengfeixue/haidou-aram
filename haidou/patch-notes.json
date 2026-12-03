@@ -1,0 +1,8 @@
+{
+  "16.23": {
+    "3262": {"name":"史莱姆时间","description":"每隔几秒向周围喷出黏液，造成范围魔法伤害。命中敌方英雄会留下可拾取的液团，拾取后回复生命。","url":"https://www.leagueoflegends.com/en-au/news/game-updates/league-of-legends-patch-26-23-notes/#aram-mayhem"},
+    "3263": {"name":"超坚定风采","description":"获得额外护甲、魔抗和韧性。自身生命低于最大生命的 40% 时，这些加成提高。","url":"https://www.leagueoflegends.com/en-au/news/game-updates/league-of-legends-patch-26-23-notes/#aram-mayhem"},
+    "3264": {"name":"秘术卫士","description":"获得 20 点魔抗，然后额外魔抗提高 25%。","url":"https://www.leagueoflegends.com/en-au/news/game-updates/league-of-legends-patch-26-23-notes/#aram-mayhem"},
+    "3265": {"name":"坚不可破","description":"获得 20 点护甲，然后额外护甲提高 25%。","url":"https://www.leagueoflegends.com/en-au/news/game-updates/league-of-legends-patch-26-23-notes/#aram-mayhem"}
+  }
+}

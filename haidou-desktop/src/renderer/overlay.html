@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>海斗图谱 · 游戏内悬浮推荐</title>
+    <style>
+      :root {
+        --bg: rgba(7, 12, 24, 0.9);
+        --bg-win: rgba(16, 22, 34, 0.94);
+        --line: rgba(132, 166, 214, 0.34);
+        --gold: #c8aa6e;
+        --gold-bright: #f4dc9c;
+        --cyan: #0ac8b9;
+        --cyan-bright: #5cf2e5;
+        --text: #eff5fc;
+        --muted: #93a6c2;
+        --win: #3ce6a8;
+        --loss: #ff6b8b;
+        font-family: Inter, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+        user-select: none;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        background: transparent;
+        color: var(--text);
+      }
+
+      /* Top compact status bar */
+      .hud-bar {
+        position: fixed;
+        top: 14px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 7px 12px;
+        border-radius: 999px;
+        background: var(--bg);
+        border: 1px solid rgba(200, 170, 110, 0.55);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+        backdrop-filter: blur(10px);
+        font-size: 12px;
+      }
+      .hud-hero {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-weight: 700;
+        color: var(--gold-bright);
+      }
+      .hud-hero img {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 1px solid var(--gold);
+      }
+      .hud-btn {
+        border: 1px solid var(--line);
+        background: rgba(20, 32, 54, 0.85);
+        color: var(--text);
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-size: 11px;
+        font-weight: 650;
+        cursor: pointer;
+      }
+      .hud-btn:hover {
+        border-color: var(--cyan-bright);
+        color: var(--cyan-bright);
+      }
+      .hud-btn-gold {
+        border-color: rgba(200, 170, 110, 0.6);
+        color: var(--gold-bright);
+      }
+      .hud-owned {
+        color: var(--cyan-bright);
+        font-size: 11px;
+      }
+
+      /* 3 floating cards positioned right above each ROI */
+      .overlay-card {
+        position: fixed;
+        width: 256px;
+        padding: 11px 12px;
+        border-radius: 13px;
+        background: var(--bg);
+        border: 1px solid var(--line);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+        backdrop-filter: blur(12px);
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        transition: transform 0.14s ease, border-color 0.14s ease;
+      }
+      .overlay-card.is-best {
+        border: 1.6px solid var(--gold-bright);
+        background:
+          radial-gradient(ellipse 220px 90px at 50% 0%, rgba(200, 170, 110, 0.28), transparent 72%),
+          var(--bg-win);
+        box-shadow: 0 0 0 1px rgba(244, 220, 156, 0.4), 0 16px 40px rgba(0, 0, 0, 0.78);
+      }
+      .card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 800;
+      }
+      .badge-best {
+        background: linear-gradient(135deg, #d7b261, #f6e0a2);
+        color: #1a1204;
+      }
+      .badge-second {
+        background: rgba(10, 200, 185, 0.2);
+        color: var(--cyan-bright);
+        border: 1px solid rgba(10, 200, 185, 0.5);
+      }
+      .badge-normal {
+        background: rgba(132, 166, 214, 0.16);
+        color: var(--muted);
+      }
+      .badge-low {
+        background: rgba(245, 185, 97, 0.18);
+        color: #f8c471;
+        border: 1px solid rgba(245, 185, 97, 0.45);
+      }
+
+      .card-title-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .card-title-row img {
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
+        border: 1px solid var(--line);
+        flex: none;
+      }
+      .card-title-row strong {
+        font-size: 14px;
+        font-weight: 760;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .card-stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+        padding: 6px 8px;
+        border-radius: 8px;
+        background: rgba(4, 8, 16, 0.72);
+        border: 1px solid rgba(132, 166, 214, 0.18);
+        font-variant-numeric: tabular-nums;
+      }
+      .card-stats small {
+        display: block;
+        font-size: 10px;
+        color: var(--muted);
+      }
+      .card-stats b {
+        font-size: 13px;
+        font-weight: 800;
+      }
+      .num-win {
+        color: var(--win);
+      }
+      .num-loss {
+        color: var(--loss);
+      }
+      .synergy-pill {
+        padding: 5px 8px;
+        border-radius: 7px;
+        border: 1px solid rgba(10, 200, 185, 0.55);
+        background: rgba(10, 200, 185, 0.14);
+        color: var(--cyan-bright);
+        font-size: 11px;
+        font-weight: 650;
+        line-height: 1.35;
+      }
+      .reason {
+        font-size: 11px;
+        color: #c5d3e6;
+        line-height: 1.4;
+      }
+      .lock-btn {
+        width: 100%;
+        padding: 5px 8px;
+        border-radius: 8px;
+        border: 1px solid rgba(10, 200, 185, 0.5);
+        background: rgba(10, 200, 185, 0.16);
+        color: var(--cyan-bright);
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .overlay-card.is-best .lock-btn {
+        border-color: rgba(244, 220, 156, 0.65);
+        background: linear-gradient(135deg, rgba(200, 170, 110, 0.34), rgba(10, 200, 185, 0.22));
+        color: var(--gold-bright);
+      }
+      .lock-btn:hover {
+        filter: brightness(1.16);
+      }
+
+      /* Bottom build bar */
+      .build-dock {
+        position: fixed;
+        bottom: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 12px;
+        border-radius: 12px;
+        background: var(--bg);
+        border: 1px solid rgba(200, 170, 110, 0.42);
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.68);
+        backdrop-filter: blur(10px);
+        font-size: 11px;
+      }
+      .build-dock img {
+        width: 26px;
+        height: 26px;
+        border-radius: 6px;
+        border: 1px solid var(--line);
+      }
+      .build-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        color: #d6e2f2;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      const root = document.getElementById('root');
+      let latestRec = null;
+      let latestConfig = null;
+      let latestOwned = [];
+      let hoverDepth = 0;
+
+      const esc = (s = '') =>
+        String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+      const pct = (v) => (Number.isFinite(v) ? `${(v * 100).toFixed(2)}%` : '—');
+
+      function setPassThrough(ignore) {
+        window.haidouDesktop?.setOverlayPassThrough(ignore);
+      }
+
+      function bindInteractiveHover() {
+        hoverDepth = 0;
+        setPassThrough(true);
+        for (const el of root.querySelectorAll('.interactive')) {
+          el.addEventListener('mouseenter', () => {
+            hoverDepth++;
+            setPassThrough(false);
+          });
+          el.addEventListener('mouseleave', () => {
+            hoverDepth = Math.max(0, hoverDepth - 1);
+            if (hoverDepth === 0) setPassThrough(true);
+          });
+        }
+      }
+
+      function render() {
+        if (!latestRec || !latestRec.offers?.some((o) => !o.empty)) {
+          root.innerHTML = '';
+          setPassThrough(true);
+          return;
+        }
+
+        const rois = latestConfig?.rois || [
+          { x: 0.215, y: 0.37, w: 0.165, h: 0.085 },
+          { x: 0.418, y: 0.37, w: 0.165, h: 0.085 },
+          { x: 0.62, y: 0.37, w: 0.165, h: 0.085 },
+        ];
+        const hero = latestRec.hero;
+        const ownedLabel = latestOwned.length ? `已选 ${latestOwned.length} 项` : '暂无已选';
+
+        const hudHtml = `<div class="hud-bar interactive">
+          <span class="hud-hero">
+            ${hero?.icon ? `<img src="${esc(hero.icon)}" alt="">` : ''}
+            <span>${hero ? `${esc(hero.name)} · ${hero.tier}级` : '全英雄模式'}</span>
+          </span>
+          <span class="hud-owned">◆ ${ownedLabel}</span>
+          ${latestRec.elapsedMs ? `<span style="color:var(--muted)">OCR ${latestRec.elapsedMs}ms</span>` : ''}
+          <button class="hud-btn hud-btn-gold" data-act="scan">重扫 (F8)</button>
+          <button class="hud-btn" data-act="hide">收起 (Alt+X)</button>
+        </div>`;
+
+        const cardsHtml = latestRec.offers
+          .map((item, idx) => {
+            if (item.empty) return '';
+            const roi = rois[idx] || rois[0];
+            const centerX = (roi.x + roi.w / 2) * window.innerWidth;
+            const left = Math.max(12, Math.min(window.innerWidth - 268, centerX - 128));
+            // Position card right above the ROI box (fallback below if ROI is very near top)
+            const roiTopPx = roi.y * window.innerHeight;
+            const top = roiTopPx > 230 ? roiTopPx - 218 : Math.min(window.innerHeight - 230, (roi.y + roi.h) * window.innerHeight + 12);
+
+            const isBest = item.verdict === 'best';
+            const isSecond = item.verdict === 'second';
+            const deltaText = Number.isFinite(item.delta)
+              ? `${item.delta > 0 ? '+' : ''}${item.delta.toFixed(2)}%`
+              : '—';
+            const deltaCls = item.delta > 0 ? 'num-win' : item.delta < 0 ? 'num-loss' : '';
+
+            return `<article class="overlay-card interactive${isBest ? ' is-best' : ''}" style="left:${Math.round(left)}px;top:${Math.round(top)}px">
+              <div class="card-top">
+                ${
+                  isBest
+                    ? '<span class="badge badge-best">★ 推荐首选</span>'
+                    : isSecond
+                      ? '<span class="badge badge-second">备选次优</span>'
+                      : `<span class="badge badge-normal">卡位 ${idx + 1}</span>`
+                }
+                ${!item.hasHeroWin ? '<span class="badge badge-low">样本偏少</span>' : ''}
+              </div>
+              <div class="card-title-row">
+                ${item.icon ? `<img src="${esc(item.icon)}" alt="">` : ''}
+                <strong>${esc(item.name)}</strong>
+              </div>
+              <div class="card-stats">
+                <div>
+                  <small>${item.hasHeroWin ? '组合胜率' : '全英雄胜'}</small>
+                  <b class="${(item.effectiveWin ?? 0) >= 0.5 ? 'num-win' : ''}">${pct(item.effectiveWin)}</b>
+                </div>
+                <div>
+                  <small>相对胜差</small>
+                  <b class="${deltaCls}">${deltaText}</b>
+                </div>
+                <div>
+                  <small>置信度</small>
+                  <b>${Math.round((item.confidence ?? 1) * 100)}%</b>
+                </div>
+              </div>
+              ${
+                item.synergies?.length
+                  ? `<div class="synergy-pill">⚡ 强联动：${esc(item.synergies.map((s) => s.name).join(' + '))}</div>`
+                  : ''
+              }
+              <div class="reason">${esc(item.reason)}</div>
+              <button class="lock-btn" data-act="lock" data-id="${esc(item.id)}">锁定为本局已选</button>
+            </article>`;
+          })
+          .join('');
+
+        const build = latestRec.recommendedBuild || [];
+        const buildHtml = build.length
+          ? `<div class="build-dock interactive">
+              <span style="color:var(--gold-bright);font-weight:700">首推六格：</span>
+              ${build
+                .map(
+                  (it) => `<span class="build-item" title="${esc(it.name)} (${esc(it.label)})">${it.icon ? `<img src="${esc(it.icon)}" alt="">` : ''}<span>${esc(it.name)}</span></span>`,
+                )
+                .join('')}
+            </div>`
+          : '';
+
+        root.innerHTML = hudHtml + cardsHtml + buildHtml;
+        bindInteractiveHover();
+      }
+
+      root.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-act]');
+        if (!btn) return;
+        const act = btn.dataset.act;
+        if (act === 'scan') window.haidouDesktop?.scanNow();
+        if (act === 'hide') window.haidouDesktop?.hideOverlay();
+        if (act === 'lock' && btn.dataset.id) {
+          window.haidouDesktop?.lockOwnedAugment(btn.dataset.id);
+        }
+      });
+
+      window.addEventListener('resize', render);
+
+      (async () => {
+        const boot = await window.haidouDesktop.getBootstrap();
+        latestConfig = boot.config;
+        latestOwned = boot.ownedAugments || [];
+        latestRec = boot.recommendation || null;
+        render();
+
+        window.haidouDesktop.onConfigUpdated((cfg) => {
+          latestConfig = cfg;
+          render();
+        });
+        window.haidouDesktop.onRecommendation((payload) => {
+          latestRec = payload?.recommendation || null;
+          latestOwned = payload?.ownedAugments || latestOwned;
+          render();
+        });
+      })();
+    </script>
+  </body>
+</html>

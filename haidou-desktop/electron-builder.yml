@@ -1,0 +1,41 @@
+appId: top.yukuai3355.haidou
+productName: 海斗图谱
+copyright: Copyright © 2026 Haidou
+
+directories:
+  output: release
+
+files:
+  - src/**/*
+  - web/**/*
+  - bin/**/*
+  - package.json
+  - "!tests/**"
+  - "!scripts/**"
+
+asarUnpack:
+  - src/main/ocr/**/*
+  - bin/**/*
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  artifactName: "Haidou-${version}-${arch}-${target}.${ext}"
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 海斗图谱
+
+mac:
+  category: public.app-category.utilities
+  target:
+    - dmg
+  artifactName: "Haidou-${version}-${arch}.${ext}"

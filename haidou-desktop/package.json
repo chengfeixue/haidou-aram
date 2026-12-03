@@ -1,0 +1,29 @@
+{
+  "name": "haidou-desktop",
+  "version": "2.0.0",
+  "description": "海斗图谱 PC 客户端 · 海克斯大乱斗选人对比与局内海克斯实时推荐",
+  "main": "src/main/main.js",
+  "scripts": {
+    "sync-web": "node scripts/sync-web.mjs",
+    "build:mac-ocr": "node scripts/build-mac-ocr.mjs",
+    "dev": "npm run sync-web && npm run build:mac-ocr && electron .",
+    "start": "electron .",
+    "test": "node --test tests/*.test.js",
+    "build:win": "npm run sync-web && electron-builder --win --config electron-builder.yml",
+    "build:mac": "npm run sync-web && npm run build:mac-ocr && electron-builder --mac --config electron-builder.yml"
+  },
+  "keywords": [
+    "lol",
+    "aram",
+    "mayhem",
+    "hextech",
+    "electron",
+    "overlay"
+  ],
+  "author": "Haidou",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12"
+  }
+}

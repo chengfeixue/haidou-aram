@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>海斗图谱 · 海克斯识别区域校准器</title>
+    <style>
+      :root {
+        --bg: #070b14;
+        --surface: #0f1729;
+        --line: rgba(132, 166, 214, 0.22);
+        --gold: #c8aa6e;
+        --gold-bright: #f2d99b;
+        --cyan: #0ac8b9;
+        --cyan-bright: #5cf2e5;
+        --text: #edf3fb;
+        --muted: #8ca1bf;
+        --win: #3ce6a8;
+        font-family: Inter, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 12px 18px;
+        border-bottom: 1px solid var(--line);
+        background: var(--surface);
+      }
+      .btn-group {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      button {
+        padding: 7px 13px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: #162238;
+        color: var(--text);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover { border-color: var(--cyan-bright); }
+      .btn-gold {
+        border-color: rgba(200, 170, 110, 0.65);
+        background: linear-gradient(135deg, rgba(200, 170, 110, 0.28), rgba(10, 200, 185, 0.16));
+        color: var(--gold-bright);
+      }
+      .btn-cyan {
+        border-color: rgba(10, 200, 185, 0.6);
+        background: rgba(10, 200, 185, 0.18);
+        color: var(--cyan-bright);
+      }
+      .workspace {
+        flex: 1;
+        padding: 16px 18px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 310px;
+        gap: 16px;
+        align-items: start;
+      }
+      .stage-wrap {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: #0a101d;
+        overflow: hidden;
+        user-select: none;
+      }
+      .stage-wrap img {
+        width: 100%;
+        height: 100%;
+        object-fit: fill;
+        display: block;
+        pointer-events: none;
+      }
+      .roi-box {
+        position: absolute;
+        border: 2px solid var(--cyan-bright);
+        background: rgba(10, 200, 185, 0.15);
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), inset 0 0 12px rgba(10, 200, 185, 0.25);
+        cursor: move;
+      }
+      .roi-label {
+        position: absolute;
+        top: -22px;
+        left: 0;
+        background: rgba(7, 11, 20, 0.92);
+        color: var(--gold-bright);
+        border: 1px solid rgba(200, 170, 110, 0.6);
+        border-radius: 5px;
+        padding: 1px 7px;
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .roi-resize {
+        position: absolute;
+        right: -5px;
+        bottom: -5px;
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+        background: var(--gold-bright);
+        border: 1px solid #070b14;
+        cursor: nwse-resize;
+      }
+      .side {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 14px;
+      }
+      .side h3 { margin: 0; font-size: 15px; }
+      .side p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.55; }
+      .result-box {
+        padding: 10px;
+        border-radius: 9px;
+        background: #09101d;
+        border: 1px solid var(--line);
+        font-size: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .ok { color: var(--win); font-weight: 700; }
+      .miss { color: #ff8aa3; }
+      .status-toast {
+        font-size: 12px;
+        color: var(--cyan-bright);
+        min-height: 18px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <div>
+        <strong style="color:var(--gold-bright)">海克斯三选一标题区校准器</strong>
+        <span style="margin-left:10px;font-size:12px;color:var(--muted)">拖动/缩放 3 个青色框对准三张海克斯卡片的中文名称区域</span>
+      </div>
+      <div class="btn-group">
+        <button id="btn-sample">加载仿真海克斯底图</button>
+        <button id="btn-capture">截取当前屏幕</button>
+        <button id="btn-import">导入游戏截图</button>
+        <button id="btn-test" class="btn-cyan">立即跑本地 OCR 测试</button>
+        <button id="btn-reset">恢复默认 16:9</button>
+        <button id="btn-save" class="btn-gold">保存校准坐标</button>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <div class="stage-wrap" id="stage">
+        <img id="bg-img" alt="校准底图" />
+      </div>
+      <aside class="side">
+        <h3>实时本地 OCR 测试结果</h3>
+        <p>导入一张游戏内海克斯三选一截图（或先加载内置仿真图），把 3 个青色框套住海克斯中文名称，点「立即跑本地 OCR 测试」即可验证真实系统 OCR 识别准确度。</p>
+        <div id="ocr-results" class="result-box">
+          <span style="color:var(--muted)">等待测试…</span>
+        </div>
+        <div class="status-toast" id="toast"></div>
+      </aside>
+    </div>
+
+    <script>
+      const stage = document.getElementById('stage');
+      const bgImg = document.getElementById('bg-img');
+      const ocrResults = document.getElementById('ocr-results');
+      const toast = document.getElementById('toast');
+
+      let rois = [];
+      let currentDataUrl = '';
+      let dragState = null;
+
+      function setToast(msg) {
+        toast.textContent = msg;
+      }
+
+      // Draw a realistic 16:9 ARAM Mayhem 3-card augment choice image on an offscreen canvas
+      function makeSampleDataUrl() {
+        const c = document.createElement('canvas');
+        c.width = 1600;
+        c.height = 900;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#09111f';
+        ctx.fillRect(0, 0, c.width, c.height);
+
+        // Background arena tint
+        const grad = ctx.createRadialGradient(800, 420, 60, 800, 420, 760);
+        grad.addColorStop(0, '#142744');
+        grad.addColorStop(1, '#060a14');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, c.width, c.height);
+
+        ctx.fillStyle = '#f0d590';
+        ctx.font = 'bold 34px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('选择一个强化符文', 800, 175);
+
+        const cards = [
+          { x: 344, name: '珠光护手', rarity: '棱彩', color: '#c39bff', desc: '你的技能可产生暴击以造成额外伤害' },
+          { x: 669, name: '关键暴击', rarity: '黄金', color: '#f0c869', desc: '获得 50% 暴击几率' },
+          { x: 992, name: '歌利亚巨人', rarity: '棱彩', color: '#c39bff', desc: '体型变大，获得 35% 生命值与适应之力' },
+        ];
+
+        for (const card of cards) {
+          ctx.fillStyle = '#111c32';
+          ctx.strokeStyle = card.color;
+          ctx.lineWidth = 3;
+          ctx.fillRect(card.x, 230, 264, 410);
+          ctx.strokeRect(card.x, 230, 264, 410);
+
+          // Title bar area matching DEFAULT_ROIS (~y: 0.37..0.455 -> 333..410)
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 30px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillText(card.name, card.x + 132, 378);
+
+          ctx.fillStyle = card.color;
+          ctx.font = '18px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillText(card.rarity, card.x + 132, 412);
+
+          ctx.fillStyle = '#9bb0cc';
+          ctx.font = '16px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillText(card.desc.slice(0, 14), card.x + 132, 490);
+        }
+        return c.toDataURL('image/png');
+      }
+
+      function renderBoxes() {
+        stage.querySelectorAll('.roi-box').forEach((n) => n.remove());
+        rois.forEach((r, idx) => {
+          const box = document.createElement('div');
+          box.className = 'roi-box';
+          box.style.left = `${r.x * 100}%`;
+          box.style.top = `${r.y * 100}%`;
+          box.style.width = `${r.w * 100}%`;
+          box.style.height = `${r.h * 100}%`;
+          box.innerHTML = `<span class="roi-label">卡位 ${idx + 1}</span><span class="roi-resize"></span>`;
+
+          box.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            const mode = e.target.classList.contains('roi-resize') ? 'resize' : 'move';
+            const rect = stage.getBoundingClientRect();
+            dragState = {
+              idx,
+              mode,
+              startX: e.clientX,
+              startY: e.clientY,
+              orig: { ...rois[idx] },
+              rect,
+            };
+          });
+          stage.appendChild(box);
+        });
+      }
+
+      window.addEventListener('mousemove', (e) => {
+        if (!dragState) return;
+        const dx = (e.clientX - dragState.startX) / dragState.rect.width;
+        const dy = (e.clientY - dragState.startY) / dragState.rect.height;
+        const r = rois[dragState.idx];
+        if (dragState.mode === 'move') {
+          r.x = Math.max(0, Math.min(1 - r.w, dragState.orig.x + dx));
+          r.y = Math.max(0, Math.min(1 - r.h, dragState.orig.y + dy));
+        } else {
+          r.w = Math.max(0.05, Math.min(1 - r.x, dragState.orig.w + dx));
+          r.h = Math.max(0.03, Math.min(1 - r.y, dragState.orig.h + dy));
+        }
+        renderBoxes();
+      });
+
+      window.addEventListener('mouseup', () => {
+        dragState = null;
+      });
+
+      document.getElementById('btn-sample').addEventListener('click', () => {
+        currentDataUrl = makeSampleDataUrl();
+        bgImg.src = currentDataUrl;
+        setToast('已加载仿真海克斯底图，点「立即跑本地 OCR 测试」验证识别效果');
+      });
+
+      document.getElementById('btn-capture').addEventListener('click', async () => {
+        setToast('正在截取当前屏幕…');
+        const res = await window.haidouDesktop.capturePreviewFrame();
+        if (res?.error) return setToast(`截屏失败：${res.error}`);
+        currentDataUrl = res.dataUrl;
+        bgImg.src = currentDataUrl;
+        setToast('截屏完成，请把 3 个青色框拖到海克斯名称上');
+      });
+
+      document.getElementById('btn-import').addEventListener('click', async () => {
+        const res = await window.haidouDesktop.pickTestImage();
+        if (!res || res.canceled) return;
+        currentDataUrl = res.dataUrl;
+        bgImg.src = currentDataUrl;
+        setToast(`已导入：${res.name}`);
+      });
+
+      document.getElementById('btn-test').addEventListener('click', async () => {
+        if (!currentDataUrl) return setToast('请先加载底图或截屏');
+        setToast('正在调用系统本地 OCR 引擎识别…');
+        const res = await window.haidouDesktop.testOcrDataUrl(currentDataUrl, rois);
+        if (res?.error) {
+          ocrResults.innerHTML = `<span class="miss">识别错误：${res.error}</span>`;
+          return setToast('OCR 测试失败');
+        }
+        ocrResults.innerHTML =
+          `<div style="color:var(--gold-bright);font-weight:700">本地 OCR 耗时：${res.elapsedMs} ms</div>` +
+          res.matches
+            .map((m, i) => {
+              const raw = (res.rawTexts[i] || '').replace(/\n/g, ' / ');
+              return `<div><strong>卡位 ${i + 1}：</strong>${
+                m
+                  ? `<span class="ok">${m.name}（${Math.round(m.confidence * 100)}%）</span>`
+                  : '<span class="miss">未匹配</span>'
+              }<div style="color:var(--muted);font-size:11px">原文：${raw || '（空）'}</div></div>`;
+            })
+            .join('');
+        setToast(`测试完成：命中 ${res.matchedCount}/3 项`);
+      });
+
+      document.getElementById('btn-reset').addEventListener('click', async () => {
+        const cfg = await window.haidouDesktop.resetRois();
+        rois = cfg.rois;
+        renderBoxes();
+        setToast('已恢复默认 16:9 黄金比例坐标');
+      });
+
+      document.getElementById('btn-save').addEventListener('click', async () => {
+        await window.haidouDesktop.updateConfig({ rois });
+        setToast('✓ 校准坐标已保存并同步到悬浮窗！');
+      });
+
+      (async () => {
+        const boot = await window.haidouDesktop.getBootstrap();
+        rois = boot.config.rois.map((r) => ({ ...r }));
+        currentDataUrl = makeSampleDataUrl();
+        bgImg.src = currentDataUrl;
+        renderBoxes();
+      })();
+    </script>
+  </body>
+</html>

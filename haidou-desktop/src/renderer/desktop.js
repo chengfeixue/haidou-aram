@@ -1,0 +1,1103 @@
+import {
+  SYNERGY_ARCHETYPES,
+  archetypePairs,
+  relatedAugments,
+} from './augment-synergies.js';
+import { completeLoadout } from './loadouts.js';
+import { matchAugment, matchHero } from './search.js';
+
+const api = window.haidouDesktop;
+const workspace = document.getElementById('workspace');
+const sbLiveCard = document.getElementById('sb-live-card');
+const sbPatch = document.getElementById('sb-patch');
+const toastEl = document.getElementById('toast');
+
+const heroRoles = {
+  fighter: '战士',
+  mage: '法师',
+  marksman: '射手',
+  tank: '坦克',
+  assassin: '刺客',
+  support: '辅助',
+};
+const rarityNames = { silver: '白银', gold: '黄金', prismatic: '棱彩' };
+const rarityCls = { 白银: 'silver', 黄金: 'gold', 棱彩: 'prismatic' };
+
+let catalog = null;
+let stats = null;
+let status = null;
+let config = null;
+let gameState = null;
+let dataInfo = null;
+let displays = [];
+let ocrHealth = { ready: true, label: '本地 OCR 就绪' };
+let ownedAugments = [];
+let recommendation = null;
+let lastOcr = null;
+let toastTimer = null;
+
+const ui = {
+  view: 'live', // 'live' | 'heroes' | 'augments' | 'settings'
+  // Heroes split-pane
+  heroQuery: '',
+  heroRole: '',
+  selectedHeroId: '',
+  heroSubTab: 'augments', // 'augments' | 'gear'
+  heroAugRarity: '',
+  // Augments split-pane
+  augMode: 'all', // 'all' | 'archetypes'
+  augQuery: '',
+  augRarity: '',
+  selectedAugId: '',
+  selectedArchetype: SYNERGY_ARCHETYPES[0].id,
+  // Manual hero selection inside Live Assistant
+  manualHeroId: '',
+};
+
+const esc = (s = '') =>
+  String(s ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+const pct = (v) => (Number.isFinite(v) ? `${(v * 100).toFixed(2)}%` : '—');
+const patchLabel = (p) => (p ? `${10 + Number(p.split('.')[0])}.${p.split('.')[1]}` : '待更新');
+
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastEl.hidden = true;
+  }, 2600);
+}
+
+function heroTier(rank, total) {
+  if (rank <= Math.ceil(total * 0.1)) return 'S';
+  if (rank <= Math.ceil(total * 0.3)) return 'A';
+  if (rank <= Math.ceil(total * 0.65)) return 'B';
+  return 'C';
+}
+
+function getRankedHeroes() {
+  if (!stats?.heroes) return [];
+  const deltas = stats.comparison?.deltas || {};
+  return Object.entries(stats.heroes)
+    .map(([id, row]) => ({
+      id: String(id),
+      ...row,
+      deltaWin: deltas[id]?.win_rate ?? null,
+    }))
+    .sort((a, b) => (b.win_rate ?? 0) - (a.win_rate ?? 0))
+    .map((row, i, all) => ({
+      ...row,
+      winRank: i + 1,
+      tier: heroTier(i + 1, all.length),
+    }));
+}
+
+function getHeroMap() {
+  return new Map(getRankedHeroes().map((h) => [h.id, h]));
+}
+
+function cardData(aid) {
+  const rec = catalog?.augments?.[String(aid)];
+  if (!rec) return null;
+  const mode = rec.modes.KIWI ?? rec.modes.KIWI_JADE;
+  return { id: String(aid), ...mode, variant: !rec.modes.KIWI };
+}
+
+function catalogAugment(aid) {
+  const sid = String(aid);
+  const card = cardData(sid);
+  const ref = stats?.augments?.[sid];
+  if (!card && !ref) return null;
+  return {
+    id: sid,
+    ...card,
+    name: card?.name ?? ref.name,
+    rarity: card?.rarity ?? rarityNames[ref?.rarity] ?? '',
+    icon: card?.icon ?? catalog?.extraIcons?.[sid] ?? '',
+    stats: stats?.augment_totals?.[sid] ?? null,
+  };
+}
+
+function getAllAugments() {
+  if (!catalog?.augments) return [];
+  return Object.keys(catalog.augments)
+    .map(catalogAugment)
+    .filter(Boolean)
+    .sort((a, b) => (b.stats?.win_rate ?? 0) - (a.stats?.win_rate ?? 0));
+}
+
+function rarityTag(r) {
+  if (!r) return '';
+  return `<span class="rarity-pill rarity-${rarityCls[r] || 'silver'}">${esc(r)}</span>`;
+}
+
+function tierTag(tier) {
+  return `<span class="tier tier-${tier.toLowerCase()}">${tier}</span>`;
+}
+
+// ==================== SIDEBAR LIVE CARD ====================
+function paintSidebar() {
+  sbPatch.textContent = `国服 ${patchLabel(status?.patch || catalog?.patch)}`;
+
+  for (const btn of document.querySelectorAll('.sb-nav-item')) {
+    if (btn.dataset.view === ui.view) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
+  }
+
+  const heroMap = getHeroMap();
+  const activeHero = heroMap.get(gameState?.heroId || ui.manualHeroId);
+  let cls = 'sb-live-card';
+  let title = '等待英雄联盟启动';
+  let sub = '开游戏后自动识别英雄与海克斯，或点右侧体验演练';
+
+  if (gameState?.source === 'simulator') {
+    cls += ' is-sim';
+    title = `模拟演练 · ${gameState.phase === 'ChampSelect' ? '选人中' : '对局中'}`;
+    sub = activeHero ? `当前英雄：${activeHero.name}（${activeHero.tier}级）` : '正在演练完整对局流程';
+  } else if (gameState?.phase === 'InProgress') {
+    cls += ' is-live';
+    title = activeHero ? `对局中 · ${activeHero.name}` : '对局中（已连接 2999）';
+    sub = config?.autoScan ? '海克斯自动识别运行中 · F8 可立即重扫' : '手动模式 · 刷海克斯时按 F8 识别';
+  } else if (gameState?.phase === 'ChampSelect') {
+    cls += ' is-select';
+    title = `选人阶段 · 备选池 ${gameState.benchHeroIds?.length || 0} 位`;
+    sub = activeHero ? `当前选择：${activeHero.name}` : '已自动读取备选池强度对比';
+  } else if (gameState?.connected) {
+    title = `已连接 LOL (${gameState.phase})`;
+    sub = '进入大乱斗选人或对局后将自动切换';
+  } else if (activeHero) {
+    cls += ' is-select';
+    title = `手动锁定 · ${activeHero.name}`;
+    sub = '已指定参考英雄，按 F8 可识别屏幕上任意海克斯';
+  }
+
+  sbLiveCard.className = cls;
+  sbLiveCard.innerHTML = `
+    <div class="sb-live-row"><span class="pulse-dot"></span><span>${esc(title)}</span></div>
+    <div class="sb-live-sub">${esc(sub)}</div>
+  `;
+}
+
+// ==================== VIEW 1: LIVE ASSISTANT ====================
+function renderLiveView() {
+  const heroMap = getHeroMap();
+  const effectiveHeroId = gameState?.heroId || ui.manualHeroId || '';
+  const activeHero = effectiveHeroId ? heroMap.get(effectiveHeroId) : null;
+  const isSim = gameState?.source === 'simulator';
+
+  const tourBar = isSim
+    ? `<div class="tour-strip">
+        <div style="font-size:12.5px">
+          <strong style="color:#e7c5ff">🧪 模拟演练模式</strong>
+          <span class="muted" style="margin-left:8px">按顺序点击右侧按钮，30 秒完整体验局内全部自动功能</span>
+        </div>
+        <div class="cta-row">
+          <button class="btn btn-sm ${gameState.phase === 'ChampSelect' ? 'btn-gold' : 'btn-ghost'}" data-sim="champ-select">① 选人备选池</button>
+          <button class="btn btn-sm ${gameState.phase === 'InProgress' && !recommendation ? 'btn-gold' : 'btn-ghost'}" data-sim="in-game">② 进入对局</button>
+          <button class="btn btn-sm btn-cyan" data-sim="augment-roll-1">③ 刷第 1 轮海克斯</button>
+          <button class="btn btn-sm btn-gold" data-sim="augment-roll-2-synergy">④ 第 2 轮强联动</button>
+          <button class="btn btn-sm btn-ghost" data-sim="reset">退出演练</button>
+        </div>
+      </div>`
+    : '';
+
+  // CASE A: Champion Select with Bench Pool
+  if (gameState?.phase === 'ChampSelect') {
+    const poolIds = [...new Set([gameState.heroId, ...(gameState.benchHeroIds || [])].filter(Boolean))];
+    const poolHeroes = poolIds
+      .map((id) => heroMap.get(id))
+      .filter(Boolean)
+      .sort((a, b) => b.win_rate - a.win_rate);
+    const bestId = poolHeroes[0]?.id;
+
+    return `<div class="scroll-view">
+      ${tourBar}
+      <div class="card card-gold">
+        <div class="match-header">
+          <div>
+            <h1 class="onboarding-title">大乱斗选人备选池 · 自动推荐拿取</h1>
+            <p class="onboarding-sub">已通过只读 LCU 接口自动获取你当前和备选池的 ${poolHeroes.length} 位英雄，按国服胜率与梯队排序</p>
+          </div>
+          ${isSim ? '<button class="btn btn-gold" data-sim="in-game">下一步：模拟进入对局 →</button>' : ''}
+        </div>
+        <div class="bench-grid">
+          ${poolHeroes
+            .map((h) => {
+              const isBest = h.id === bestId;
+              const topAugs = Object.entries(stats?.hero_augments?.[h.id] || {})
+                .filter(([, r]) => !r.low_sample && Number.isFinite(r.win_rate))
+                .map(([aid, r]) => ({ aid, wr: r.win_rate, c: catalogAugment(aid) }))
+                .filter((x) => x.c)
+                .sort((a, b) => b.wr - a.wr)
+                .slice(0, 3);
+              return `<article class="offer-card${isBest ? ' is-best' : ''}">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                  ${isBest ? '<span class="verdict-tag verdict-best">★ 推荐拿取</span>' : `<span class="muted" style="font-size:11px">全榜 #${h.winRank}</span>`}
+                  ${tierTag(h.tier)}
+                </div>
+                <div class="offer-head">
+                  <img src="${esc(h.icon)}" alt="">
+                  <div>
+                    <strong style="font-size:15px">${esc(h.name)}</strong>
+                    <div class="muted" style="font-size:11.5px">${esc(h.title)}</div>
+                  </div>
+                </div>
+                <div class="metrics-3" style="grid-template-columns:repeat(2,1fr)">
+                  <div><small>国服胜率</small><strong class="num-win">${pct(h.win_rate)}</strong></div>
+                  <div><small>登场率</small><strong>${pct(h.appearance)}</strong></div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:5px">
+                  <small class="muted">最强海克斯预览</small>
+                  ${topAugs
+                    .map(
+                      ({ wr, c }) => `<div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;padding:4px 7px;border-radius:6px;background:rgba(7,11,20,0.6)">
+                        <span>${esc(c.name)}</span><strong class="num-win">${pct(wr)}</strong>
+                      </div>`,
+                    )
+                    .join('')}
+                </div>
+                <button class="btn btn-sm ${isBest ? 'btn-gold' : 'btn-ghost'}" data-act="inspect-hero" data-id="${h.id}">看完整出装与海克斯</button>
+              </article>`;
+            })
+            .join('')}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  // CASE B: In-Game or Manually Locked Hero Workbench
+  if (gameState?.phase === 'InProgress' || activeHero || recommendation) {
+    const ownedCards = ownedAugments.map(catalogAugment).filter(Boolean);
+    const hasOffers = Boolean(recommendation?.offers?.some((o) => !o.empty));
+    const build = recommendation?.recommendedBuild || [];
+
+    const offersHtml = hasOffers
+      ? `<div class="offers-grid">
+          ${recommendation.offers
+            .map((o, idx) => {
+              if (o.empty) return '';
+              const isBest = o.verdict === 'best';
+              const deltaStr = Number.isFinite(o.delta)
+                ? `${o.delta > 0 ? '+' : ''}${o.delta.toFixed(2)}%`
+                : '—';
+              return `<article class="offer-card${isBest ? ' is-best' : ''}">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                  ${
+                    isBest
+                      ? '<span class="verdict-tag verdict-best">★ 推荐首选</span>'
+                      : o.verdict === 'second'
+                        ? '<span class="verdict-tag verdict-second">备选次优</span>'
+                        : `<span class="muted" style="font-size:11px">卡位 ${idx + 1}</span>`
+                  }
+                  ${rarityTag(o.rarity)}
+                </div>
+                <div class="offer-head">
+                  ${o.icon ? `<img src="${esc(o.icon)}" alt="">` : ''}
+                  <div>
+                    <strong style="font-size:15px">${esc(o.name)}</strong>
+                    <div class="muted" style="font-size:11px">识别置信度 ${Math.round((o.confidence ?? 1) * 100)}%</div>
+                  </div>
+                </div>
+                <div class="metrics-3">
+                  <div><small>${o.hasHeroWin ? '组合胜率' : '全英雄胜'}</small><strong class="${(o.effectiveWin ?? 0) >= 0.5 ? 'num-win' : ''}">${pct(o.effectiveWin)}</strong></div>
+                  <div><small>相对胜差</small><strong class="${o.delta > 0 ? 'num-win' : o.delta < 0 ? 'num-loss' : ''}">${deltaStr}</strong></div>
+                  <div><small>持有率</small><strong>${pct(o.pick)}</strong></div>
+                </div>
+                ${
+                  o.synergies?.length
+                    ? `<div class="synergy-box"><strong>⚡ 强联动：${esc(o.synergies.map((s) => s.name).join(' + '))}</strong><br>${esc(o.synergies[0].reason)}</div>`
+                    : ''
+                }
+                <p style="font-size:12px;color:var(--text-soft);line-height:1.45">${esc(o.reason)}</p>
+                <button class="btn btn-sm ${isBest ? 'btn-gold' : 'btn-cyan'}" style="margin-top:auto" data-act="lock-owned" data-id="${o.id}">✓ 锁定为本局已选</button>
+              </article>`;
+            })
+            .join('')}
+        </div>`
+      : `<div style="padding:24px 16px;text-align:center;border-radius:11px;border:1px dashed var(--line-strong);background:rgba(7,11,20,0.45)">
+          <strong style="font-size:15px;color:var(--gold-bright)">等待海克斯三选一刷新…</strong>
+          <p class="muted" style="margin:6px auto 14px;max-width:520px;font-size:12.5px">
+            游戏内弹出三选一时会自动识别并弹出透明悬浮窗；点了重随也可随时按 <kbd>F8</kbd> 立即重扫。<br>
+            现在想立刻测识别效果？点下方「打开仿真三选一测试页」或「模拟刷出第 1 轮海克斯」。
+          </p>
+          <div class="cta-row" style="justify-content:center">
+            <button class="btn btn-gold" data-act="open-demo">🎮 打开三选一测试页实测 OCR</button>
+            <button class="btn btn-cyan" data-sim="augment-roll-1">⚡ 模拟弹出第 1 轮海克斯</button>
+            <button class="btn btn-ghost" data-act="scan-now">🔍 立即识别当前屏幕 (F8)</button>
+          </div>
+        </div>`;
+
+    return `<div class="scroll-view">
+      ${tourBar}
+      <div class="card card-gold">
+        <div class="match-header">
+          <div class="match-hero-id">
+            ${activeHero ? `<img src="${esc(activeHero.icon)}" alt="">` : ''}
+            <div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <h2 style="font-size:19px">${activeHero ? esc(activeHero.name) : '全英雄通用识别模式'}</h2>
+                ${activeHero ? tierTag(activeHero.tier) : ''}
+                ${activeHero ? `<span class="num-win" style="font-weight:750">胜率 ${pct(activeHero.win_rate)}</span>` : ''}
+              </div>
+              <p class="muted" style="font-size:12px;margin-top:3px">
+                ${lastOcr ? (lastOcr.ok ? `最近一次本地 OCR：命中 ${lastOcr.matchedCount}/3 · 耗时 ${lastOcr.elapsedMs}ms` : `OCR 提示：${lastOcr.error}`) : '已就绪 · 识别到海克斯后将同时在游戏内弹出透明悬浮推荐'}
+              </p>
+            </div>
+          </div>
+          <div class="cta-row">
+            <button class="btn btn-gold btn-sm" data-act="scan-now">🔍 立即识别 (F8)</button>
+            <button class="btn btn-cyan btn-sm" data-act="toggle-overlay">🪟 显隐悬浮窗 (Alt+X)</button>
+            <button class="btn btn-ghost btn-sm" data-act="clear-live-hero">返回引导首页</button>
+          </div>
+        </div>
+
+        <div class="owned-strip">
+          <span style="font-size:12px;font-weight:700;color:var(--cyan-bright)">◆ 本局已选海克斯 (${ownedCards.length}/4)</span>
+          ${
+            ownedCards.length
+              ? ownedCards
+                  .map(
+                    (c) => `<span class="owned-chip">
+                      ${c.icon ? `<img src="${esc(c.icon)}" alt="">` : ''}
+                      <span>${esc(c.name)}</span>
+                      <button data-act="remove-owned" data-id="${c.id}" title="移除">×</button>
+                    </span>`,
+                  )
+                  .join('')
+              : '<span class="muted" style="font-size:12px">锁定每轮选择的海克斯后，下一轮识别会自动高亮强联动组合</span>'
+          }
+          ${ownedCards.length ? '<button class="btn btn-ghost btn-sm" style="margin-left:auto" data-act="reset-owned">新一局重置</button>' : ''}
+        </div>
+
+        ${offersHtml}
+
+        ${
+          build.length
+            ? `<div>
+                <div style="font-size:12.5px;font-weight:700;color:var(--gold-bright);margin-bottom:8px">★ 首选海克斯联动六格出装参考</div>
+                <div class="build-row">
+                  ${build
+                    .map(
+                      (it) => `<div class="build-slot">
+                        ${it.icon ? `<img src="${esc(it.icon)}" alt="">` : ''}
+                        <strong>${esc(it.name)}</strong>
+                        <small>${esc(it.label)}</small>
+                      </div>`,
+                    )
+                    .join('')}
+                </div>
+              </div>`
+            : ''
+        }
+      </div>
+    </div>`;
+  }
+
+  // CASE C: Default First-Time Desktop Onboarding & Status Dashboard
+  const topHeroes = getRankedHeroes().slice(0, 8);
+  const patchText = patchLabel(status?.patch || catalog?.patch);
+  const matchesText = stats?.matches ? `${Math.round(stats.matches / 10000)} 万场` : '已就绪';
+
+  return `<div class="scroll-view">
+    <div class="dash-hero">
+      <section class="card card-gold">
+        <div>
+          <h1 class="onboarding-title">打开游戏就能用 · 3 步自动推荐海克斯</h1>
+          <p class="onboarding-sub" style="margin-top:6px">
+            完全外置只读（不改客户端文件、不读游戏内存）。挂在后台即可自动联动，无需像网页一样切屏手动查表。
+          </p>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-box">
+            <span class="step-num">1</span>
+            <strong>游戏开「无边框」</strong>
+            <p>启动英雄联盟（视频模式选无边框），本客户端会自动检测到你进入选人或对局。</p>
+          </div>
+          <div class="step-box">
+            <span class="step-num">2</span>
+            <strong>选人自动看备选池</strong>
+            <p>大乱斗摇完骰子时，客户端自动读取备选池全部英雄，直接告诉你拿谁胜率最高。</p>
+          </div>
+          <div class="step-box">
+            <span class="step-num">3</span>
+            <strong>海克斯刷新秒出浮层</strong>
+            <p>局内刷出三选一时自动（或按 <kbd>F8</kbd>）本地 OCR 识别，游戏画面上方直接浮出首选与强联动。</p>
+          </div>
+        </div>
+
+        <div class="cta-row">
+          <button class="btn btn-gold btn-lg" data-sim="champ-select">▶ 一键演练完整一局（30秒看懂效果）</button>
+          <button class="btn btn-cyan btn-lg" data-act="open-demo">🎮 打开三选一测试页，按 F8 实测 OCR</button>
+          <button class="btn btn-ghost" data-act="open-calibrator">🎯 框选校准</button>
+        </div>
+      </section>
+
+      <aside class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h3>运行环境自检</h3>
+          <button class="btn btn-ghost btn-sm" data-act="go-settings">去设置</button>
+        </div>
+        <div class="checklist">
+          <div class="check-row">
+            <span class="check-left">📊 国服数据（${esc(patchText)}）</span>
+            <span class="check-badge ok">${esc(matchesText)}</span>
+          </div>
+          <div class="check-row">
+            <span class="check-left">👁 本地 OCR 引擎</span>
+            <span class="check-badge ${ocrHealth.ready ? 'ok' : 'warn'}">${esc(ocrHealth.label)}</span>
+          </div>
+          <div class="check-row">
+            <span class="check-left">🪟 游戏内透明悬浮窗</span>
+            <span class="check-badge ${config?.overlayEnabled ? 'ok' : 'wait'}">${config?.overlayEnabled ? '已启用' : '已关闭'}</span>
+          </div>
+          <div class="check-row">
+            <span class="check-left">🎮 英雄联盟客户端</span>
+            <span class="check-badge ${gameState?.connected ? 'ok' : 'wait'}">${gameState?.connected ? '已连接' : '等待启动'}</span>
+          </div>
+        </div>
+        <p class="muted" style="font-size:11.5px;line-height:1.5">
+          提示：当前在 Mac 上没有启动游戏时，点击左侧<strong>「一键演练」</strong>或<strong>「打开三选一测试页」</strong>即可零门槛真机验收透明悬浮窗与本地 Apple Vision OCR。
+        </p>
+      </aside>
+    </div>
+
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <h3>快速手动锁定英雄（直接进入三选一工作台）</h3>
+          <p class="muted" style="font-size:12px;margin-top:2px">点击任意本期 S 级强势英雄即可立即开始查海克斯或配合 F8 测试 OCR</p>
+        </div>
+        <button class="btn btn-ghost btn-sm" data-act="go-heroes">浏览全部 173 位英雄 →</button>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:9px">
+        ${topHeroes
+          .map(
+            (h) => `<button class="master-item" style="border:1px solid var(--line);background:rgba(7,11,20,0.58);padding:9px" data-act="set-live-hero" data-id="${h.id}">
+              <img src="${esc(h.icon)}" alt="">
+              <span class="master-item-info">
+                <strong>${esc(h.name)}</strong>
+                <small class="num-win" style="font-weight:700">${pct(h.win_rate)}</small>
+              </span>
+            </button>`,
+          )
+          .join('')}
+      </div>
+    </section>
+  </div>`;
+}
+
+// ==================== VIEW 2: DESKTOP SPLIT-PANE HEROES ====================
+function renderHeroesSplitView() {
+  const all = getRankedHeroes();
+  const filtered = all.filter(
+    (h) => (!ui.heroRole || h.roles?.includes(ui.heroRole)) && matchHero(ui.heroQuery, h) > 0,
+  );
+  if (ui.heroQuery.trim()) {
+    filtered.sort((a, b) => matchHero(ui.heroQuery, b) - matchHero(ui.heroQuery, a) || a.winRank - b.winRank);
+  }
+
+  const selected =
+    filtered.find((h) => h.id === ui.selectedHeroId) ||
+    all.find((h) => h.id === ui.selectedHeroId) ||
+    filtered[0] ||
+    all[0];
+  if (selected) ui.selectedHeroId = selected.id;
+
+  const listHtml = filtered.length
+    ? filtered
+        .map(
+          (h) => `<button type="button" class="master-item${selected?.id === h.id ? ' is-selected' : ''}" data-act="select-hero" data-id="${h.id}">
+            <img src="${esc(h.icon)}" alt="" loading="lazy">
+            <span class="master-item-info">
+              <strong>${esc(h.name)}</strong>
+              <small>${(h.roles || []).map((r) => heroRoles[r]).filter(Boolean).join(' · ')}</small>
+            </span>
+            ${tierTag(h.tier)}
+            <span class="master-item-stat ${h.win_rate >= 0.5 ? 'num-win' : ''}">${pct(h.win_rate)}</span>
+          </button>`,
+        )
+        .join('')
+    : '<p class="muted" style="padding:16px;text-align:center">没有匹配的英雄</p>';
+
+  let detailHtml = '<div class="boot-load">请选择左侧英雄</div>';
+  if (selected) {
+    const augRows = Object.entries(stats?.hero_augments?.[selected.id] || {})
+      .map(([aid, row]) => {
+        const card = catalogAugment(aid);
+        return {
+          id: aid,
+          name: card?.name || aid,
+          rarity: card?.rarity || '',
+          icon: card?.icon || '',
+          win_rate: row.low_sample ? null : row.win_rate,
+          pick: row.pick,
+          low_sample: row.low_sample,
+        };
+      })
+      .filter((r) => !ui.heroAugRarity || r.rarity === ui.heroAugRarity)
+      .sort((a, b) => (b.win_rate ?? -1) - (a.win_rate ?? -1));
+
+    const builds = [...(stats?.core_builds?.[selected.id] || [])]
+      .map((b) => ({ ...b, wr: b.wins / b.games }))
+      .sort((a, b) => b.wr - a.wr);
+    const plans = (builds.length ? builds : [null]).slice(0, 3).map((b) => ({
+      build: b,
+      entries: completeLoadout(stats, selected.id, b?.items),
+    }));
+
+    detailHtml = `
+      <div class="card card-gold">
+        <div class="match-header">
+          <div class="match-hero-id">
+            <img src="${esc(selected.icon)}" alt="">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <h2 style="font-size:20px">${esc(selected.name)}</h2>
+                ${tierTag(selected.tier)}
+                <span class="muted" style="font-size:12px">全榜第 ${selected.winRank} 名</span>
+              </div>
+              <p class="muted" style="font-size:12.5px;margin-top:3px">${esc(selected.title)} · 胜率 <strong class="num-win">${pct(selected.win_rate)}</strong> · 登场率 <strong>${pct(selected.appearance)}</strong></p>
+            </div>
+          </div>
+          <div class="cta-row">
+            <button class="btn btn-gold" data-act="set-live-hero" data-id="${selected.id}">⚡ 设为本局英雄（去三选一）</button>
+          </div>
+        </div>
+        <div class="pill-row">
+          <button class="pill" data-act="hero-subtab" data-id="augments" aria-pressed="${ui.heroSubTab === 'augments'}">海克斯胜率排行 (${augRows.length})</button>
+          <button class="pill" data-act="hero-subtab" data-id="gear" aria-pressed="${ui.heroSubTab === 'gear'}">六格出装推荐</button>
+        </div>
+      </div>
+
+      ${
+        ui.heroSubTab === 'augments'
+          ? `<div class="card" style="padding:14px">
+              <div class="pill-row">
+                ${['', '棱彩', '黄金', '白银']
+                  .map(
+                    (r) =>
+                      `<button class="pill" data-act="hero-aug-rarity" data-id="${r}" aria-pressed="${ui.heroAugRarity === r}">${r || '全部稀有度'}</button>`,
+                  )
+                  .join('')}
+              </div>
+              <table class="aug-table">
+                <thead>
+                  <tr><th>海克斯</th><th>组合胜率</th><th>相对胜差</th><th>持有率</th></tr>
+                </thead>
+                <tbody>
+                  ${augRows
+                    .slice(0, 50)
+                    .map((r) => {
+                      const d = Number.isFinite(r.win_rate) ? (r.win_rate - selected.win_rate) * 100 : null;
+                      return `<tr>
+                        <td>
+                          <div style="display:flex;align-items:center;gap:8px">
+                            ${r.icon ? `<img src="${esc(r.icon)}" width="26" height="26" style="border-radius:6px" loading="lazy">` : ''}
+                            <strong>${esc(r.name)}</strong>
+                            ${rarityTag(r.rarity)}
+                          </div>
+                        </td>
+                        <td class="${(r.win_rate ?? 0) >= 0.5 ? 'num-win' : ''}" style="font-weight:750">${r.low_sample ? '<span class="muted">样本不足</span>' : pct(r.win_rate)}</td>
+                        <td class="${d > 0 ? 'num-win' : d < 0 ? 'num-loss' : 'muted'}" style="font-weight:700">${Number.isFinite(d) ? `${d > 0 ? '+' : ''}${d.toFixed(2)}` : '—'}</td>
+                        <td>${pct(r.pick)}</td>
+                      </tr>`;
+                    })
+                    .join('')}
+                </tbody>
+              </table>
+            </div>`
+          : `<div style="display:flex;flex-direction:column;gap:12px">
+              ${plans
+                .map(
+                  ({ build, entries }, idx) => `<div class="card">
+                    <div style="display:flex;justify-content:space-between;align-items:center">
+                      <h3>${idx === 0 ? '★ 首推六格方案' : `备选方案 ${idx}`}</h3>
+                      ${build ? `<span class="num-win" style="font-weight:800">核心三件胜率 ${pct(build.wr)}</span>` : ''}
+                    </div>
+                    <div class="build-row">
+                      ${entries
+                        .map(({ id: iid, label }) => {
+                          const meta = stats?.item_metadata?.[iid];
+                          return `<div class="build-slot">
+                            ${meta?.icon ? `<img src="${esc(meta.icon)}" alt="">` : ''}
+                            <strong>${esc(meta?.name || iid)}</strong>
+                            <small>${esc(label)}</small>
+                          </div>`;
+                        })
+                        .join('')}
+                    </div>
+                  </div>`,
+                )
+                .join('')}
+            </div>`
+      }`;
+  }
+
+  return `<div class="split-pane">
+    <div class="master-col">
+      <div class="master-head">
+        <input class="input" type="search" data-input="heroQuery" value="${esc(ui.heroQuery)}" placeholder="搜英雄 / 拼音 / 外号（如 js、瞎子、vn）…">
+        <div class="pill-row">
+          ${[['', '全'], ...Object.entries(heroRoles)]
+            .map(
+              ([id, label]) =>
+                `<button class="pill" data-act="hero-role" data-id="${id}" aria-pressed="${ui.heroRole === id}">${label}</button>`,
+            )
+            .join('')}
+        </div>
+      </div>
+      <div class="master-list">${listHtml}</div>
+    </div>
+    <div class="detail-col">${detailHtml}</div>
+  </div>`;
+}
+
+// ==================== VIEW 3: DESKTOP SPLIT-PANE AUGMENTS & ARCHETYPES ====================
+function renderAugmentsSplitView() {
+  const all = getAllAugments();
+  const filtered = all.filter(
+    (a) => (!ui.augRarity || a.rarity === ui.augRarity) && matchAugment(ui.augQuery, a) > 0,
+  );
+  if (ui.augQuery.trim()) {
+    filtered.sort((a, b) => matchAugment(ui.augQuery, b) - matchAugment(ui.augQuery, a));
+  }
+
+  const selected =
+    filtered.find((a) => a.id === ui.selectedAugId) ||
+    all.find((a) => a.id === ui.selectedAugId) ||
+    filtered[0] ||
+    all[0];
+  if (selected) ui.selectedAugId = selected.id;
+
+  const eligible = (id) => {
+    const c = cardData(id);
+    return stats?.augment_totals && !stats.augment_totals[String(id)] ? null : c;
+  };
+
+  let masterListHtml = '';
+  let detailHtml = '';
+
+  if (ui.augMode === 'archetypes') {
+    const arch =
+      SYNERGY_ARCHETYPES.find((a) => a.id === ui.selectedArchetype) || SYNERGY_ARCHETYPES[0];
+    const pairs = archetypePairs(arch, eligible);
+
+    masterListHtml = SYNERGY_ARCHETYPES.map(
+      (a) => `<button type="button" class="master-item${arch.id === a.id ? ' is-selected' : ''}" data-act="select-arch" data-id="${a.id}">
+        <span class="sb-ico">✦</span>
+        <span class="master-item-info">
+          <strong>${esc(a.name)}</strong>
+          <small>${esc(a.tagline)}</small>
+        </span>
+      </button>`,
+    ).join('');
+
+    detailHtml = `<div class="card card-gold">
+        <h2 style="color:var(--gold-bright)">${esc(arch.name)}</h2>
+        <p class="onboarding-sub">${esc(arch.tagline)} · 当前版本收录 ${pairs.length} 组已验证强联动</p>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+        ${pairs
+          .map(
+            ({ a, b, reason }) => `<div class="card" style="padding:14px;gap:10px">
+              <div style="display:flex;align-items:center;gap:8px">
+                <button class="master-item" style="padding:6px;border:1px solid var(--line)" data-act="jump-aug" data-id="${a.id}">
+                  <img src="${esc(a.icon)}" alt="" style="width:28px;height:28px">
+                  <span class="master-item-info"><strong>${esc(a.name)}</strong>${rarityTag(a.rarity)}</span>
+                </button>
+                <span style="color:var(--gold-bright);font-weight:800">+</span>
+                <button class="master-item" style="padding:6px;border:1px solid var(--line)" data-act="jump-aug" data-id="${b.id}">
+                  <img src="${esc(b.icon)}" alt="" style="width:28px;height:28px">
+                  <span class="master-item-info"><strong>${esc(b.name)}</strong>${rarityTag(b.rarity)}</span>
+                </button>
+              </div>
+              <p style="font-size:12.5px;color:var(--text-soft);line-height:1.5">${esc(reason)}</p>
+            </div>`,
+          )
+          .join('')}
+      </div>`;
+  } else {
+    masterListHtml = filtered
+      .slice(0, 120)
+      .map(
+        (a) => `<button type="button" class="master-item${selected?.id === a.id ? ' is-selected' : ''}" data-act="select-aug" data-id="${a.id}">
+          ${a.icon ? `<img src="${esc(a.icon)}" alt="" loading="lazy">` : ''}
+          <span class="master-item-info">
+            <strong>${esc(a.name)}</strong>
+            <small>${esc(a.rarity)}</small>
+          </span>
+          <span class="master-item-stat ${(a.stats?.win_rate ?? 0) >= 0.5 ? 'num-win' : ''}">${pct(a.stats?.win_rate)}</span>
+        </button>`,
+      )
+      .join('');
+
+    if (selected) {
+      const related = relatedAugments(selected.id, eligible);
+      const fitting = Object.entries(stats?.hero_augments || {})
+        .flatMap(([hid, map]) => {
+          const h = stats.heroes?.[hid];
+          const s = map[selected.id];
+          return h && s && !s.low_sample && s.pick > 0
+            ? [{ id: hid, name: h.name, icon: h.icon, wr: s.win_rate, pick: s.pick }]
+            : [];
+        })
+        .sort((a, b) => b.pick - a.pick)
+        .slice(0, 8);
+
+      detailHtml = `<div class="card card-gold">
+          <div class="match-header">
+            <div class="match-hero-id">
+              ${selected.icon ? `<img src="${esc(selected.icon)}" alt="">` : ''}
+              <div>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <h2 style="font-size:20px">${esc(selected.name)}</h2>
+                  ${rarityTag(selected.rarity)}
+                </div>
+                <p class="muted" style="font-size:12.5px;margin-top:4px">全榜胜率 <strong class="num-win">${pct(selected.stats?.win_rate)}</strong> · 登场率 <strong>${pct(selected.stats?.appearance)}</strong></p>
+              </div>
+            </div>
+          </div>
+          <p style="font-size:13.5px;color:var(--text-soft);line-height:1.6;white-space:pre-line">${esc(selected.description || '暂无说明')}</p>
+        </div>
+
+        <div class="card">
+          <h3>最适配英雄（点击直达出装）</h3>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px">
+            ${fitting
+              .map(
+                (h) => `<button class="master-item" style="border:1px solid var(--line);background:rgba(7,11,20,0.58)" data-act="inspect-hero" data-id="${h.id}">
+                  <img src="${esc(h.icon)}" alt="">
+                  <span class="master-item-info"><strong>${esc(h.name)}</strong><small>持有 ${pct(h.pick)}</small></span>
+                  <span class="master-item-stat num-win">${pct(h.wr)}</span>
+                </button>`,
+              )
+              .join('') || '<span class="muted">暂无足够样本</span>'}
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>强联动海克斯组合 (${related.length})</h3>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+            ${related
+              .map(
+                ({ card, reason }) => `<button class="master-item" style="border:1px solid var(--line);background:rgba(7,11,20,0.58);align-items:flex-start;padding:10px" data-act="select-aug" data-id="${card.id}">
+                  <img src="${esc(card.icon)}" alt="">
+                  <span class="master-item-info">
+                    <strong>${esc(card.name)} ${rarityTag(card.rarity)}</strong>
+                    <small style="white-space:normal;line-height:1.45;margin-top:3px">${esc(reason)}</small>
+                  </span>
+                </button>`,
+              )
+              .join('') || '<span class="muted">暂无已收录双海克斯联动</span>'}
+          </div>
+        </div>`;
+    }
+  }
+
+  return `<div class="split-pane">
+    <div class="master-col">
+      <div class="master-head">
+        <div class="pill-row">
+          <button class="pill" data-act="aug-mode" data-id="all" aria-pressed="${ui.augMode === 'all'}">全部海克斯 (${all.length})</button>
+          <button class="pill" data-act="aug-mode" data-id="archetypes" aria-pressed="${ui.augMode === 'archetypes'}">✦ 7 大流派图谱</button>
+        </div>
+        ${
+          ui.augMode === 'all'
+            ? `<input class="input" type="search" data-input="augQuery" value="${esc(ui.augQuery)}" placeholder="搜海克斯 / 拼音首字母（如 zg、珠光）…">
+               <div class="pill-row">
+                 ${['', '棱彩', '黄金', '白银']
+                   .map(
+                     (r) =>
+                       `<button class="pill" data-act="aug-rarity" data-id="${r}" aria-pressed="${ui.augRarity === r}">${r || '全部'}</button>`,
+                   )
+                   .join('')}
+               </div>`
+            : ''
+        }
+      </div>
+      <div class="master-list">${masterListHtml}</div>
+    </div>
+    <div class="detail-col">${detailHtml}</div>
+  </div>`;
+}
+
+// ==================== VIEW 4: SETTINGS & CALIBRATION ====================
+function renderSettingsView() {
+  return `<div class="scroll-view">
+    <div>
+      <h1 style="font-size:20px;color:var(--gold-bright)">设置、屏幕校准与数据同步</h1>
+      <p class="muted" style="margin-top:4px">配置游戏内透明悬浮窗、OCR 识别区域与国服线上数据源</p>
+    </div>
+
+    <div class="settings-grid">
+      <section class="card">
+        <h3>局内识别与悬浮窗</h3>
+        <div class="setting-row">
+          <div>
+            <strong>对局中自动检测海克斯刷新</strong>
+            <div class="muted" style="font-size:12px">仅在进游戏后启用低频识别，出现三选一自动浮出推荐</div>
+          </div>
+          <input type="checkbox" class="toggle" data-cfg="autoScan" ${config?.autoScan ? 'checked' : ''}>
+        </div>
+        <div class="setting-row">
+          <div>
+            <strong>启用游戏内透明置顶悬浮窗</strong>
+            <div class="muted" style="font-size:12px">鼠标穿透不挡操作（需将 LOL 视频模式设为无边框）</div>
+          </div>
+          <input type="checkbox" class="toggle" data-cfg="overlayEnabled" ${config?.overlayEnabled ? 'checked' : ''}>
+        </div>
+        <div class="setting-row">
+          <div>
+            <strong>识别目标显示器</strong>
+            <div class="muted" style="font-size:12px">多屏用户请选择运行英雄联盟的那块屏幕</div>
+          </div>
+          <select class="input" style="width:190px" data-cfg-select="displayId">
+            ${displays
+              .map(
+                (d) =>
+                  `<option value="${esc(d.id)}" ${String(config?.displayId || '') === String(d.id) || (!config?.displayId && d.primary) ? 'selected' : ''}>${esc(d.label)}</option>`,
+              )
+              .join('')}
+          </select>
+        </div>
+        <div class="cta-row">
+          <button class="btn btn-gold" data-act="open-calibrator">🎯 打开可视化识别框校准器</button>
+          <button class="btn btn-cyan" data-act="open-demo">🎮 打开三选一测试页</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h3>全局快捷键与数据同步</h3>
+        <div class="setting-row">
+          <span>立即识别当前屏幕海克斯（重随后推荐）</span>
+          <kbd>${esc(config?.hotkeys?.scan || 'F8')}</kbd>
+        </div>
+        <div class="setting-row">
+          <span>显示 / 隐藏游戏内透明悬浮窗</span>
+          <kbd>${esc(config?.hotkeys?.toggleOverlay || 'Alt+X')}</kbd>
+        </div>
+        <div class="setting-row">
+          <span>显示 / 最小化本桌面主窗口</span>
+          <kbd>${esc(config?.hotkeys?.toggleMain || 'Alt+H')}</kbd>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:4px">
+          <input class="input" id="cfg-server-url" value="${esc(config?.serverUrl || '')}" placeholder="http://47.101.35.248">
+          <button class="btn btn-cyan" data-act="save-sync" style="white-space:nowrap">保存并同步</button>
+        </div>
+        <p class="muted" style="font-size:12px">
+          当前数据来源：${dataInfo?.source === 'remote' ? '线上最新同步' : dataInfo?.source === 'cache' ? '本地缓存' : '内置离线快照'} · 国服版本 ${patchLabel(status?.patch || catalog?.patch)}
+        </p>
+      </section>
+    </div>
+
+    <section class="card">
+      <h3>安全与合规说明</h3>
+      <p class="muted" style="font-size:12.5px;line-height:1.65">
+        本客户端采用 <strong>100% 零内存注入架构</strong>：仅通过本地只读 LCU / Live Client Data（127.0.0.1:2999）读取英雄信息，并通过系统原生本地 OCR（Windows WinRT OCR / macOS Apple Vision）识别屏幕文字，不修改任何游戏客户端文件，不模拟鼠标键盘操作。仅限个人自用，首次上机建议先在自定义或小号中校准体验。
+      </p>
+    </section>
+  </div>`;
+}
+
+// ==================== MASTER PAINT & EVENTS ====================
+function paint() {
+  paintSidebar();
+  if (ui.view === 'heroes') workspace.innerHTML = renderHeroesSplitView();
+  else if (ui.view === 'augments') workspace.innerHTML = renderAugmentsSplitView();
+  else if (ui.view === 'settings') workspace.innerHTML = renderSettingsView();
+  else workspace.innerHTML = renderLiveView();
+}
+
+document.querySelector('.sb-nav').addEventListener('click', (e) => {
+  const btn = e.target.closest('.sb-nav-item');
+  if (!btn) return;
+  ui.view = btn.dataset.view;
+  paint();
+});
+
+document.getElementById('sb-scan-btn').addEventListener('click', async () => {
+  showToast('正在调用本地 OCR 识别当前屏幕…');
+  const res = await api.scanNow();
+  if (res?.error) showToast(`识别提示：${res.error}`);
+  else if (res?.matchedCount) showToast(`识别成功：命中 ${res.matchedCount}/3 项（${res.elapsedMs}ms）`);
+  else showToast('当前屏幕未检测到海克斯三选一卡片（可打开仿真页或校准器测试）');
+});
+
+document.getElementById('sb-overlay-btn').addEventListener('click', async () => {
+  const res = await api.toggleOverlay();
+  showToast(res?.visible ? '已显示游戏内透明悬浮窗' : '已隐藏游戏内悬浮窗');
+});
+
+workspace.addEventListener('input', (e) => {
+  const inp = e.target.closest('[data-input]');
+  if (!inp) return;
+  const key = inp.dataset.input;
+  const pos = inp.selectionStart;
+  ui[key] = inp.value;
+  paint();
+  const next = workspace.querySelector(`[data-input="${key}"]`);
+  next?.focus();
+  if (pos !== null && next?.setSelectionRange) next.setSelectionRange(pos, pos);
+});
+
+workspace.addEventListener('change', async (e) => {
+  const chk = e.target.closest('[data-cfg]');
+  if (chk) {
+    config = await api.updateConfig({ [chk.dataset.cfg]: chk.checked });
+    showToast('设置已保存');
+    paint();
+    return;
+  }
+  const sel = e.target.closest('[data-cfg-select]');
+  if (sel) {
+    config = await api.updateConfig({ [sel.dataset.cfgSelect]: sel.value });
+    showToast('目标显示器已更新');
+    paint();
+  }
+});
+
+workspace.addEventListener('click', async (e) => {
+  const sim = e.target.closest('[data-sim]');
+  if (sim) {
+    const step = sim.dataset.sim;
+    await api.simulate(step);
+    ui.view = 'live';
+    if (step === 'champ-select') showToast('模拟选人：已自动带入 4 位大乱斗备选池英雄');
+    if (step === 'in-game') showToast('模拟进入对局：已自动锁定【无极剑圣】');
+    if (step === 'augment-roll-1') showToast('模拟第 1 轮海克斯：透明悬浮窗已在桌面弹出！');
+    if (step === 'augment-roll-2-synergy') showToast('模拟第 2 轮：已触发【关键暴击 + 珠光护手】强联动！');
+    if (step === 'reset') {
+      ui.manualHeroId = '';
+      showToast('已结束模拟演练');
+    }
+    paint();
+    return;
+  }
+
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const { act, id } = btn.dataset;
+
+  if (act === 'open-demo') return api.openDemoGame();
+  if (act === 'open-calibrator') return api.openCalibrator();
+  if (act === 'scan-now') return document.getElementById('sb-scan-btn').click();
+  if (act === 'toggle-overlay') return document.getElementById('sb-overlay-btn').click();
+  if (act === 'go-settings') { ui.view = 'settings'; return paint(); }
+  if (act === 'go-heroes') { ui.view = 'heroes'; return paint(); }
+
+  if (act === 'set-live-hero') {
+    ui.manualHeroId = id;
+    await api.setManualHero(id);
+    ui.view = 'live';
+    showToast('已设为当前对局参考英雄');
+    return paint();
+  }
+  if (act === 'clear-live-hero') {
+    ui.manualHeroId = '';
+    await api.simulate('reset');
+    return paint();
+  }
+  if (act === 'inspect-hero') {
+    ui.selectedHeroId = id;
+    ui.view = 'heroes';
+    return paint();
+  }
+  if (act === 'select-hero') { ui.selectedHeroId = id; return paint(); }
+  if (act === 'hero-role') { ui.heroRole = id; return paint(); }
+  if (act === 'hero-subtab') { ui.heroSubTab = id; return paint(); }
+  if (act === 'hero-aug-rarity') { ui.heroAugRarity = id; return paint(); }
+
+  if (act === 'aug-mode') { ui.augMode = id; return paint(); }
+  if (act === 'aug-rarity') { ui.augRarity = id; return paint(); }
+  if (act === 'select-aug') { ui.selectedAugId = id; return paint(); }
+  if (act === 'select-arch') { ui.selectedArchetype = id; return paint(); }
+  if (act === 'jump-aug') {
+    ui.augMode = 'all';
+    ui.selectedAugId = id;
+    return paint();
+  }
+
+  if (act === 'lock-owned') {
+    await api.lockOwnedAugment(id);
+    showToast('已锁定到本局已选海克斯，下一轮将自动计算联动！');
+    return;
+  }
+  if (act === 'remove-owned') {
+    await api.removeOwnedAugment(id);
+    return;
+  }
+  if (act === 'reset-owned') {
+    await api.resetOwnedAugments();
+    showToast('已清空本局已选海克斯');
+    return;
+  }
+  if (act === 'save-sync') {
+    const val = document.getElementById('cfg-server-url')?.value?.trim();
+    if (val) config = await api.updateConfig({ serverUrl: val });
+    showToast('正在从线上服务器同步最新国服数据…');
+    const res = await api.syncDataNow();
+    dataInfo = { ...dataInfo, source: res.source || dataInfo.source };
+    if (res.error) showToast(`同步失败（已使用本地数据）：${res.error}`);
+    else showToast(res.updated ? '✓ 已更新至最新国服快照' : '✓ 当前已是最新国服数据');
+    await loadData();
+    paint();
+  }
+});
+
+async function loadData() {
+  const [c, s, st] = await Promise.all([
+    fetch('/data/catalog.json', { cache: 'no-cache' }).then((r) => r.json()),
+    fetch('/data/stats.json', { cache: 'no-cache' }).then((r) => r.json()),
+    fetch('/data/status.json', { cache: 'no-cache' }).then((r) => r.json()),
+  ]);
+  catalog = c;
+  stats = s;
+  status = st;
+}
+
+// ==================== BOOTSTRAP ====================
+(async () => {
+  const [boot] = await Promise.all([api.getBootstrap(), loadData()]);
+  config = boot.config;
+  gameState = boot.gameState;
+  dataInfo = boot.dataInfo;
+  displays = boot.displays || [];
+  ocrHealth = boot.ocrHealth || ocrHealth;
+  ownedAugments = boot.ownedAugments || [];
+  recommendation = boot.recommendation || null;
+
+  api.onGameState((gs) => {
+    gameState = gs;
+    if (gs.phase === 'ChampSelect' || gs.phase === 'InProgress') ui.view = 'live';
+    paint();
+  });
+
+  api.onRecommendation((payload) => {
+    recommendation = payload?.recommendation || null;
+    ownedAugments = payload?.ownedAugments || ownedAugments;
+    if (recommendation?.offers?.some((o) => !o.empty)) ui.view = 'live';
+    paint();
+  });
+
+  api.onOcrStatus((st) => {
+    lastOcr = st;
+    paint();
+  });
+
+  api.onConfigUpdated((cfg) => {
+    config = cfg;
+    paint();
+  });
+
+  api.onDataUpdated(async (info) => {
+    dataInfo = { ...dataInfo, ...info };
+    await loadData();
+    paint();
+  });
+
+  paint();
+})();

@@ -1,0 +1,33 @@
+name: Build Haidou Desktop (Windows & macOS)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        working-directory: haidou-desktop
+        run: npm install
+
+      - name: Build Windows installer and portable exe
+        working-directory: haidou-desktop
+        run: npm run build:win
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: haidou-desktop-windows
+          path: haidou-desktop/release/*.exe

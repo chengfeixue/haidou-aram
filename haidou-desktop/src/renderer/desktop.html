@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>海斗图谱 Desktop · 海克斯大乱斗 PC 实时助手</title>
+    <link rel="stylesheet" href="desktop.css" />
+    <script type="module" src="desktop.js"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- Left Fixed Native Desktop Sidebar -->
+      <aside class="sidebar">
+        <div class="sb-brand">
+          <div class="sb-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+              <path d="M12 2L20.5 7V17L12 22L3.5 17V7L12 2Z" stroke="currentColor" stroke-width="1.8" />
+              <path d="M12 6.8L16.8 12L12 17.2L7.2 12L12 6.8Z" fill="currentColor" />
+            </svg>
+          </div>
+          <div class="sb-brand-text">
+            <strong>海斗图谱</strong>
+            <small id="sb-patch">国服加载中…</small>
+          </div>
+        </div>
+
+        <div class="sb-live-card" id="sb-live-card"></div>
+
+        <nav class="sb-nav" aria-label="主功能导航">
+          <button type="button" class="sb-nav-item" data-view="live" aria-current="page">
+            <span class="sb-ico">⚡</span>
+            <span class="sb-nav-meta">
+              <strong>实时助手</strong>
+              <small>选人 & 局内三选一</small>
+            </span>
+          </button>
+          <button type="button" class="sb-nav-item" data-view="heroes">
+            <span class="sb-ico">🏆</span>
+            <span class="sb-nav-meta">
+              <strong>英雄强度</strong>
+              <small>左右分栏速查出装</small>
+            </span>
+          </button>
+          <button type="button" class="sb-nav-item" data-view="augments">
+            <span class="sb-ico">✦</span>
+            <span class="sb-nav-meta">
+              <strong>海克斯库</strong>
+              <small>全图鉴 & 7 大流派</small>
+            </span>
+          </button>
+          <button type="button" class="sb-nav-item" data-view="settings">
+            <span class="sb-ico">⚙</span>
+            <span class="sb-nav-meta">
+              <strong>设置与校准</strong>
+              <small>OCR 框选 & 快捷键</small>
+            </span>
+          </button>
+        </nav>
+
+        <div class="sb-quick-actions">
+          <button type="button" class="sb-action-btn is-gold" id="sb-scan-btn">
+            <span>🔍 立即识别屏幕</span>
+            <kbd>F8</kbd>
+          </button>
+          <button type="button" class="sb-action-btn" id="sb-overlay-btn">
+            <span>🪟 显隐游戏悬浮窗</span>
+            <kbd>Alt+X</kbd>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Main Desktop Content Viewport -->
+      <main class="workspace" id="workspace">
+        <div class="boot-load">正在初始化海斗图谱桌面引擎…</div>
+      </main>
+    </div>
+
+    <div class="toast" id="toast" hidden></div>
+  </body>
+</html>

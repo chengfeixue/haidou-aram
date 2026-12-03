@@ -1,0 +1,17 @@
+# macOS & Logs
+.DS_Store
+*.log
+
+# Personal notes (not project source code)
+网站备案与阿里云ECS部署会话记录.md
+
+# haidou web & sync runtime files
+haidou/__pycache__/
+haidou/.sync.lock
+haidou/deploy/deploy.env
+
+# haidou-desktop dependencies & generated build outputs
+haidou-desktop/node_modules/
+haidou-desktop/web/
+haidou-desktop/bin/
+haidou-desktop/release/

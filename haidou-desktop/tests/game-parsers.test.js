@@ -1,0 +1,97 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  parseLcuCommandLine,
+  parseChampSelectSession,
+} = require('../src/main/lcu-client');
+const {
+  resolveHeroIdFromLive,
+  parseLiveGameData,
+} = require('../src/main/live-client');
+
+const stats = JSON.parse(
+  fs.readFileSync(path.resolve(__dirname, '../web/data/stats.json'), 'utf-8'),
+);
+
+test('parses Windows WeGame and macOS LeagueClientUx command lines', () => {
+  const winCmd =
+    '"C:\\WeGameApps\\英雄联盟\\LeagueClient\\LeagueClientUx.exe" "--riotclient-auth-token=abc" "--app-port=54321" "--remoting-auth-token=xYz_123-Token"';
+  assert.deepEqual(parseLcuCommandLine(winCmd), {
+    port: 54321,
+    token: 'xYz_123-Token',
+  });
+  assert.equal(parseLcuCommandLine('random process'), null);
+});
+
+test('parses ARAM champ-select session with local hero and bench champions', () => {
+  const session = {
+    localPlayerCellId: 2,
+    myTeam: [
+      { cellId: 1, championId: 157 },
+      { cellId: 2, championId: 11 },
+    ],
+    benchChampions: [
+      { championId: 4 },
+      { championId: 81 },
+      { championId: 114 },
+    ],
+  };
+  assert.deepEqual(parseChampSelectSession(session), {
+    heroId: '11',
+    benchHeroIds: ['4', '81', '114'],
+  });
+});
+
+test('resolves heroId from Live Client Data 2999 rawChampionName and Chinese display name', () => {
+  assert.equal(
+    resolveHeroIdFromLive({ rawChampionName: 'game_character_displayname_MasterYi', championName: '易' }, stats.heroes),
+    '11',
+  );
+  assert.equal(
+    resolveHeroIdFromLive({ rawChampionName: 'game_character_displayname_Yasuo', championName: '亚索' }, stats.heroes),
+    '157',
+  );
+  assert.equal(
+    resolveHeroIdFromLive({ rawChampionName: '', championName: '伊泽瑞尔' }, stats.heroes),
+    '81',
+  );
+});
+
+test('parses full Live Client Data 2999 payload', () => {
+  const mockLive = {
+    activePlayer: {
+      riotId: 'Player#CN1',
+      summonerName: 'Player',
+      level: 11,
+    },
+    allPlayers: [
+      {
+        riotId: 'Other#CN1',
+        summonerName: 'Other',
+        rawChampionName: 'game_character_displayname_Teemo',
+        championName: '提莫',
+        items: [],
+      },
+      {
+        riotId: 'Player#CN1',
+        summonerName: 'Player',
+        rawChampionName: 'game_character_displayname_MasterYi',
+        championName: '易',
+        items: [{ itemID: 3153 }, { itemID: 3124 }],
+      },
+    ],
+    gameData: {
+      gameMode: 'KIWI',
+      gameTime: 245.6,
+    },
+  };
+  const parsed = parseLiveGameData(mockLive, stats.heroes);
+  assert.equal(parsed.heroId, '11');
+  assert.equal(parsed.gameMode, 'KIWI');
+  assert.deepEqual(parsed.items, ['3153', '3124']);
+  assert.equal(parsed.level, 11);
+});

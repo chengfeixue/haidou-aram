@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>海克斯三选一 · 仿真游戏测试画面（按 F8 实测真机 OCR）</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: radial-gradient(ellipse 900px 500px at 50% 42%, #132847 0%, #060a14 80%);
+        color: #eef4fc;
+        font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      }
+      .top-note {
+        position: fixed;
+        top: 14px;
+        left: 16px;
+        right: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 13px;
+        color: #9bb1cc;
+      }
+      .top-note button {
+        padding: 7px 14px;
+        border-radius: 8px;
+        border: 1px solid rgba(200, 170, 110, 0.6);
+        background: rgba(200, 170, 110, 0.2);
+        color: #f4dc9c;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .heading {
+        position: fixed;
+        top: 17%;
+        width: 100%;
+        text-align: center;
+        font-size: 32px;
+        font-weight: 800;
+        color: #f2d99b;
+        letter-spacing: 0.08em;
+      }
+      .cards {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+      }
+      .card {
+        position: absolute;
+        top: 28%;
+        width: 16.5%;
+        height: 46%;
+        border-radius: 14px;
+        background: linear-gradient(180deg, #132038, #0c1424);
+        border: 2px solid var(--edge);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 22px 14px;
+        text-align: center;
+        box-shadow: 0 20px 44px rgba(0, 0, 0, 0.6);
+      }
+      .card-icon {
+        width: 68px;
+        height: 68px;
+        border-radius: 14px;
+        border: 2px solid var(--edge);
+        background: #1a2a47;
+        margin-bottom: 18px;
+        display: grid;
+        place-items: center;
+        font-size: 28px;
+      }
+      .card-title {
+        font-size: clamp(20px, 2vw, 30px);
+        font-weight: 800;
+        color: #ffffff;
+        margin-bottom: 8px;
+      }
+      .card-rarity {
+        font-size: 14px;
+        color: var(--edge);
+        font-weight: 700;
+        margin-bottom: 18px;
+      }
+      .card-desc {
+        font-size: 13px;
+        color: #9cb1cc;
+        line-height: 1.55;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top-note">
+      <span>🎮 仿真游戏画面（建议最大化此窗口后按 <strong>F8</strong>，即可用 macOS 原生 Apple Vision OCR 真实识别下方 3 张卡片并弹出透明悬浮推荐）</span>
+      <div style="display:flex;gap:8px">
+        <button id="btn-next">换一组海克斯（重随测试）</button>
+        <button id="btn-scan">直接触发识别 (F8)</button>
+      </div>
+    </div>
+    <div class="heading">选择一个强化符文</div>
+    <div class="cards" id="cards"></div>
+
+    <script>
+      const SETS = [
+        [
+          { name: '关键暴击', rarity: '黄金', edge: '#f0c869', glyph: '⚔', desc: '获得 50% 暴击几率。' },
+          { name: '循环往复', rarity: '黄金', edge: '#f0c869', glyph: '⟳', desc: '获得 60 技能急速。' },
+          { name: '全心为你', rarity: '黄金', edge: '#f0c869', glyph: '♥', desc: '对友军的治疗和护盾变强 30%。' },
+        ],
+        [
+          { name: '珠光护手', rarity: '棱彩', edge: '#d2a8ff', glyph: '✦', desc: '你的技能可产生暴击以造成 45% 额外伤害。' },
+          { name: '歌利亚巨人', rarity: '棱彩', edge: '#d2a8ff', glyph: '❖', desc: '体型变大，获得 35% 生命值和 15% 适应之力。' },
+          { name: '双刀流', rarity: '棱彩', edge: '#d2a8ff', glyph: '⚡', desc: '攻击发射额外弩箭并施加攻击特效。' },
+        ],
+        [
+          { name: '尤里卡', rarity: '棱彩', edge: '#d2a8ff', glyph: '☀', desc: '获得相当于 30% 法术强度的技能急速。' },
+          { name: '急急小子', rarity: '黄金', edge: '#f0c869', glyph: '»', desc: '获得相当于 70% 技能急速的移动速度。' },
+          { name: '终极刷新', rarity: '棱彩', edge: '#d2a8ff', glyph: '★', desc: '施放终极技能后刷新你的终极技能。' },
+        ],
+      ];
+      const LEFTS = ['21.5%', '41.8%', '62%'];
+      let idx = 0;
+
+      function render() {
+        const list = SETS[idx];
+        document.getElementById('cards').innerHTML = list
+          .map(
+            (c, i) => `<div class="card" style="left:${LEFTS[i]};--edge:${c.edge}">
+              <div class="card-icon">${c.glyph}</div>
+              <div class="card-title">${c.name}</div>
+              <div class="card-rarity">${c.rarity}</div>
+              <div class="card-desc">${c.desc}</div>
+            </div>`,
+          )
+          .join('');
+      }
+
+      document.getElementById('btn-next').addEventListener('click', () => {
+        idx = (idx + 1) % SETS.length;
+        render();
+      });
+      document.getElementById('btn-scan').addEventListener('click', () => {
+        window.haidouDesktop?.scanNow();
+      });
+
+      render();
+    </script>
+  </body>
+</html>

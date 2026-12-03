@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>海克斯三选一 · 真实卡池 OCR 识别测试页</title>
+    <style>
+      :root {
+        --gold: #f0c869;
+        --silver: #b9d2eb;
+        --prismatic: #d6a6ff;
+        --cyan: #0ac8b9;
+        --cyan-bright: #5cf2e5;
+        font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        color: #f2f6fc;
+        background:
+          radial-gradient(ellipse 920px 520px at 50% 44%, #152b4c 0%, #091224 58%, #04070e 100%);
+      }
+
+      /* Subtle hextech background grid */
+      body::before {
+        content: '';
+        position: fixed;
+        inset: 0;
+        background-image:
+          linear-gradient(rgba(10, 200, 185, 0.04) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(10, 200, 185, 0.04) 1px, transparent 1px);
+        background-size: 48px 48px;
+        pointer-events: none;
+      }
+
+      /* Bottom control dock (kept far from card title ROIs!) */
+      .ctrl-bar {
+        position: fixed;
+        left: 50%;
+        bottom: 18px;
+        transform: translateX(-50%);
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: center;
+        max-width: calc(100vw - 24px);
+        padding: 9px 14px;
+        border-radius: 999px;
+        background: rgba(7, 12, 24, 0.9);
+        border: 1px solid rgba(200, 170, 110, 0.45);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+        backdrop-filter: blur(12px);
+      }
+
+      .ctrl-btn {
+        padding: 6px 12px;
+        border-radius: 999px;
+        border: 1px solid rgba(132, 166, 214, 0.34);
+        background: #14223a;
+        color: #eef4fc;
+        font: inherit;
+        font-size: 12px;
+        font-weight: 650;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .ctrl-btn:hover {
+        border-color: var(--cyan-bright);
+        color: var(--cyan-bright);
+      }
+      .ctrl-btn-gold {
+        border-color: rgba(240, 200, 105, 0.68);
+        background: linear-gradient(135deg, rgba(200, 170, 110, 0.28), rgba(10, 200, 185, 0.16));
+        color: #f7e1a5;
+      }
+      .ctrl-btn-cyan {
+        border-color: rgba(10, 200, 185, 0.6);
+        background: rgba(10, 200, 185, 0.18);
+        color: var(--cyan-bright);
+      }
+
+      .top-banner {
+        position: fixed;
+        top: 12%;
+        left: 0;
+        right: 0;
+        text-align: center;
+        pointer-events: none;
+      }
+      .top-banner h1 {
+        margin: 0;
+        font-size: clamp(22px, 2.3vw, 34px);
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        color: #f2d99b;
+        text-shadow: 0 4px 18px rgba(0, 0, 0, 0.7);
+      }
+      .top-banner p {
+        margin: 8px 0 0;
+        font-size: 13px;
+        color: #93abc9;
+      }
+
+      /* 3 Cards precisely positioned to match DEFAULT_ROIS (x: 21.5% / 41.8% / 62%, w: 16.5%, title y: 37%..45.5%) */
+      .cards-stage {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+      }
+
+      .aug-card {
+        position: absolute;
+        top: 25%;
+        width: 16.5%;
+        height: 52%;
+        border-radius: 16px;
+        background: linear-gradient(180deg, #162440 0%, #0d1629 55%, #09101f 100%);
+        border: 2px solid var(--edge);
+        box-shadow:
+          0 24px 52px rgba(0, 0, 0, 0.72),
+          inset 0 0 28px var(--glow);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        overflow: hidden;
+        pointer-events: auto;
+      }
+
+      .aug-card.r-prismatic {
+        --edge: #cfa2ff;
+        --glow: rgba(186, 120, 255, 0.22);
+      }
+      .aug-card.r-gold {
+        --edge: #e8be63;
+        --glow: rgba(232, 190, 99, 0.2);
+      }
+      .aug-card.r-silver {
+        --edge: #9eb9d6;
+        --glow: rgba(158, 185, 214, 0.18);
+      }
+
+      .aug-icon-wrap {
+        margin-top: 10%;
+        width: 68px;
+        height: 68px;
+        border-radius: 14px;
+        border: 2px solid var(--edge);
+        background: #101a2e;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        box-shadow: 0 0 18px var(--glow);
+      }
+      .aug-icon-wrap img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      /* Title band sits precisely at viewport y = 37.5%..45% */
+      .aug-title-zone {
+        position: absolute;
+        top: 24%;
+        left: 6%;
+        right: 6%;
+        height: 16%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+      }
+      .aug-title {
+        font-size: clamp(19px, 1.9vw, 29px);
+        font-weight: 800;
+        color: #ffffff;
+        letter-spacing: 0.03em;
+        line-height: 1.2;
+        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+      }
+
+      .aug-rarity {
+        position: absolute;
+        top: 43%;
+        padding: 2px 12px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--edge);
+        border: 1px solid var(--edge);
+        background: rgba(6, 11, 22, 0.72);
+      }
+
+      .aug-desc {
+        position: absolute;
+        top: 52%;
+        left: 10%;
+        right: 10%;
+        font-size: clamp(12px, 0.95vw, 14px);
+        color: #b7c8df;
+        line-height: 1.55;
+        display: -webkit-box;
+        -webkit-line-clamp: 5;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      .aug-reroll {
+        position: absolute;
+        bottom: 14px;
+        padding: 5px 14px;
+        border-radius: 8px;
+        border: 1px solid rgba(132, 166, 214, 0.35);
+        background: rgba(14, 24, 44, 0.85);
+        color: #b9cde6;
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .aug-reroll:hover {
+        border-color: var(--gold);
+        color: var(--gold);
+      }
+
+      /* Optional ROI alignment guide */
+      .roi-guide {
+        position: fixed;
+        border: 1.5px dashed rgba(92, 242, 229, 0.75);
+        background: rgba(10, 200, 185, 0.08);
+        pointer-events: none;
+        display: none;
+      }
+      body.show-guides .roi-guide {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top-banner">
+      <h1>选择一个强化符文</h1>
+      <p>建议点下方「⛶ 全屏显示」对齐默认 16:9 识别区，然后直接按 <strong>F8</strong> 实测本地 OCR 与悬浮推荐</p>
+    </div>
+
+    <div class="cards-stage" id="cards-stage"></div>
+
+    <!-- Visual guide boxes matching DEFAULT_ROIS -->
+    <div class="roi-guide" style="left:21.5%;top:37%;width:16.5%;height:8.5%"></div>
+    <div class="roi-guide" style="left:41.8%;top:37%;width:16.5%;height:8.5%"></div>
+    <div class="roi-guide" style="left:62%;top:37%;width:16.5%;height:8.5%"></div>
+
+    <div class="ctrl-bar">
+      <button class="ctrl-btn ctrl-btn-gold" id="btn-roll-prismatic">✦ 刷 3 张棱彩</button>
+      <button class="ctrl-btn ctrl-btn-gold" id="btn-roll-gold">★ 刷 3 张黄金</button>
+      <button class="ctrl-btn" id="btn-roll-silver">◇ 刷 3 张白银</button>
+      <button class="ctrl-btn ctrl-btn-cyan" id="btn-synergy">⚡ 暴击联动组合</button>
+      <button class="ctrl-btn ctrl-btn-cyan" id="btn-tank">🛡 巨兽生命组合</button>
+      <button class="ctrl-btn" id="btn-guides">显示/隐藏识别框</button>
+      <button class="ctrl-btn" id="btn-full">⛶ 全屏显示</button>
+      <button class="ctrl-btn ctrl-btn-cyan" id="btn-scan" hidden>🔍 直接触发 OCR (F8)</button>
+    </div>
+
+    <script>
+      const LEFTS = ['21.5%', '41.8%', '62%'];
+      const RARITY_CLS = { 棱彩: 'r-prismatic', 黄金: 'r-gold', 白银: 'r-silver' };
+
+      let allAugs = [];
+      let byId = new Map();
+      let currentCards = [];
+
+      const FALLBACK = [
+        { id: '1048', name: '珠光护手', rarity: '棱彩', icon: '', description: '你的技能可产生暴击以造成45%额外伤害。' },
+        { id: '1041', name: '歌利亚巨人', rarity: '棱彩', icon: '', description: '体型变大，获得35%生命值和15%适应之力。' },
+        { id: '1225', name: '双刀流', rarity: '棱彩', icon: '', description: '在你攻击时，发射一个弩箭，施加攻击特效。' },
+      ];
+
+      function pickRandom(rarity, excludeIds = new Set()) {
+        const pool = allAugs.filter(
+          (a) => (!rarity || a.rarity === rarity) && !excludeIds.has(a.id),
+        );
+        if (!pool.length) return FALLBACK[0];
+        return pool[Math.floor(Math.random() * pool.length)];
+      }
+
+      function rollThree(rarity = '') {
+        const used = new Set();
+        const picked = [];
+        for (let i = 0; i < 3; i++) {
+          const item = pickRandom(rarity, used);
+          used.add(item.id);
+          picked.push(item);
+        }
+        currentCards = picked;
+        render();
+      }
+
+      function setPreset(ids) {
+        const list = ids.map((id) => byId.get(String(id))).filter(Boolean);
+        currentCards = list.length === 3 ? list : FALLBACK;
+        render();
+      }
+
+      function rerollOne(idx) {
+        const used = new Set(currentCards.map((c) => c.id));
+        const rarity = currentCards[idx]?.rarity || '';
+        currentCards[idx] = pickRandom(rarity, used);
+        render();
+      }
+
+      function render() {
+        const stage = document.getElementById('cards-stage');
+        stage.innerHTML = currentCards
+          .map((c, idx) => {
+            const cls = RARITY_CLS[c.rarity] || 'r-gold';
+            return `<div class="aug-card ${cls}" style="left:${LEFTS[idx]}">
+              <div class="aug-icon-wrap">
+                ${c.icon ? `<img src="${c.icon}" alt="">` : '<span style="font-size:26px">✦</span>'}
+              </div>
+              <div class="aug-title-zone">
+                <div class="aug-title">${c.name}</div>
+              </div>
+              <span class="aug-rarity">${c.rarity || '强化'}</span>
+              <div class="aug-desc">${(c.description || '').replace(/\n+/g, ' ')}</div>
+              <button class="aug-reroll" data-reroll="${idx}">↻ 单槽重随</button>
+            </div>`;
+          })
+          .join('');
+      }
+
+      document.getElementById('cards-stage').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-reroll]');
+        if (!btn) return;
+        rerollOne(Number(btn.dataset.reroll));
+      });
+
+      document.getElementById('btn-roll-prismatic').addEventListener('click', () => rollThree('棱彩'));
+      document.getElementById('btn-roll-gold').addEventListener('click', () => rollThree('黄金'));
+      document.getElementById('btn-roll-silver').addEventListener('click', () => rollThree('白银'));
+      document.getElementById('btn-synergy').addEventListener('click', () => setPreset(['1047', '1048', '1092']));
+      document.getElementById('btn-tank').addEventListener('click', () => setPreset(['1041', '1181', '2102']));
+      document.getElementById('btn-guides').addEventListener('click', () => {
+        document.body.classList.toggle('show-guides');
+      });
+      document.getElementById('btn-full').addEventListener('click', () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+        else document.exitFullscreen?.();
+      });
+
+      if (window.haidouDesktop) {
+        const scanBtn = document.getElementById('btn-scan');
+        scanBtn.hidden = false;
+        scanBtn.addEventListener('click', () => window.haidouDesktop.scanNow());
+      }
+
+      (async () => {
+        try {
+          const res = await fetch('data/catalog.json', { cache: 'no-cache' });
+          const catalog = await res.json();
+          for (const [id, rec] of Object.entries(catalog.augments || {})) {
+            const m = rec.modes?.KIWI || rec.modes?.KIWI_JADE;
+            if (!m?.name) continue;
+            const item = { id: String(id), ...m };
+            allAugs.push(item);
+            byId.set(item.id, item);
+          }
+          setPreset(['1047', '1048', '1041']);
+        } catch {
+          currentCards = FALLBACK;
+          render();
+        }
+      })();
+    </script>
+  </body>
+</html>
