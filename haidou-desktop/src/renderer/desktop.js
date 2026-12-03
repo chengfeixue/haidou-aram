@@ -247,8 +247,9 @@ function renderLiveView() {
         <div class="cta-row">
           <button class="btn btn-sm ${gameState.phase === 'ChampSelect' ? 'btn-gold' : 'btn-ghost'}" data-sim="champ-select">① 选人备选池</button>
           <button class="btn btn-sm ${gameState.phase === 'InProgress' && !recommendation ? 'btn-gold' : 'btn-ghost'}" data-sim="in-game">② 进入对局</button>
-          <button class="btn btn-sm btn-cyan" data-sim="augment-roll-1">③ 刷第 1 轮海克斯</button>
-          <button class="btn btn-sm btn-gold" data-sim="augment-roll-2-synergy">④ 第 2 轮强联动</button>
+          <button class="btn btn-sm btn-cyan" data-sim="augment-roll-1">③ 三选一海克斯</button>
+          <button class="btn btn-sm btn-cyan" data-sim="augment-roll-4">④ 四选一城邦</button>
+          <button class="btn btn-sm btn-gold" data-sim="augment-roll-2-synergy">⑤ 第 2 轮强联动</button>
           <button class="btn btn-sm btn-ghost" data-sim="reset">退出演练</button>
         </div>
       </div>`
@@ -440,8 +441,11 @@ function renderLiveView() {
       });
     }
 
+    const isFourOffers =
+      (recommendation?.slotCount || 0) >= 4 ||
+      (recommendation?.offers?.filter((o) => !o.empty).length || 0) >= 4;
     const offersHtml = hasOffers
-      ? `<div class="offers-grid">
+      ? `<div class="offers-grid${isFourOffers ? ' has-four' : ''}">
           ${recommendation.offers
             .map((o, idx) => {
               if (o.empty) return '';
@@ -484,10 +488,10 @@ function renderLiveView() {
             .join('')}
         </div>`
       : `<div style="padding:28px 18px;text-align:center;border-radius:12px;border:1px dashed var(--line-strong);background:rgba(7,11,20,0.45)">
-          <strong style="font-size:15.5px;color:var(--gold-bright)">等待海克斯三选一刷新…</strong>
+          <strong style="font-size:15.5px;color:var(--gold-bright)">等待海克斯三选一 / 四选一刷新…</strong>
           <p class="muted" style="margin:8px auto 16px;max-width:540px;font-size:12.5px;line-height:1.6">
-            游戏内弹出三选一时会自动识别并弹出透明悬浮窗；点了重随也可随时按 <kbd>F8</kbd> 立即重扫。<br>
-            现在想立刻测识别效果？点下方「打开仿真三选一测试页」或「模拟弹出第 1 轮海克斯」。
+            游戏内弹出 3 张或城邦 4 张海克斯时会自动识别并弹出透明悬浮窗；点了重随也可随时按 <kbd>F8</kbd> 立即重扫。<br>
+            现在想立刻测识别效果？点下方「打开仿真测试页」或「模拟弹出海克斯」。
           </p>
           <div class="cta-row" style="justify-content:center">
             <button class="btn btn-gold" data-act="open-demo">${ICONS.game}<span>打开三选一测试页实测 OCR</span></button>
@@ -538,9 +542,9 @@ function renderLiveView() {
                 ${
                   lastOcr
                     ? lastOcr.ok
-                      ? `<span class="ocr-badge">本地 OCR 命中 ${lastOcr.matchedCount}/3 · ${lastOcr.elapsedMs}ms</span>`
+                      ? `<span class="ocr-badge">本地 OCR 命中 ${lastOcr.matchedCount}/${lastOcr.slotCount || 3} · ${lastOcr.elapsedMs}ms</span>`
                       : `<span class="muted">OCR 提示：${esc(lastOcr.error)}</span>`
-                    : '<span class="muted">已就绪 · 识别到海克斯后将同时在游戏内弹出透明悬浮推荐</span>'
+                    : '<span class="muted">已就绪 · 自动兼容 3 卡 / 4 卡海克斯，识别后同步弹出透明悬浮推荐</span>'
                 }
               </div>
             </div>
@@ -595,9 +599,9 @@ function renderLiveView() {
           <div class="shortcut-hints-group">
             <span class="shortcut-hint-item"><kbd>F8</kbd> 重随立即重扫</span>
             <span class="shortcut-hint-item"><kbd>Alt+X</kbd> 显隐游戏悬浮窗</span>
-            <span class="shortcut-hint-item"><kbd>Alt+1~3</kbd> 快速锁定对应卡位</span>
+            <span class="shortcut-hint-item"><kbd>Alt+1~4</kbd> 快速锁定对应卡位</span>
           </div>
-          <span>${api?.platform === 'win32' ? 'WinRT 本地 OCR · 零注入只读模式' : '本地 OCR · 零注入只读模式'}</span>
+          <span>${api?.platform === 'win32' ? 'WinRT 本地 OCR · 自动兼容 3/4 卡' : '本地 OCR · 自动兼容 3/4 卡'}</span>
         </div>
       </div>
 
@@ -1205,8 +1209,8 @@ document.getElementById('sb-scan-btn').addEventListener('click', async () => {
   showToast('正在调用本地 OCR 识别当前屏幕…');
   const res = await api.scanNow();
   if (res?.error) showToast(`识别提示：${res.error}`);
-  else if (res?.matchedCount) showToast(`识别成功：命中 ${res.matchedCount}/3 项（${res.elapsedMs}ms）`);
-  else showToast('当前屏幕未检测到海克斯三选一卡片（可打开仿真页或校准器测试）');
+  else if (res?.matchedCount) showToast(`识别成功：命中 ${res.matchedCount}/${res.slotCount || 3} 项（${res.elapsedMs}ms）`);
+  else showToast('当前屏幕未检测到海克斯卡片（支持 3 卡/4 卡，可打开校准器测试）');
 });
 
 document.getElementById('sb-overlay-btn').addEventListener('click', async () => {
@@ -1250,7 +1254,8 @@ workspace.addEventListener('click', async (e) => {
     ui.view = 'live';
     if (step === 'champ-select') showToast('模拟选人：已自动带入 4 位大乱斗备选池英雄');
     if (step === 'in-game') showToast('模拟进入对局：已自动锁定【无极剑圣】');
-    if (step === 'augment-roll-1') showToast('模拟第 1 轮海克斯：透明悬浮窗已在桌面弹出！');
+    if (step === 'augment-roll-1') showToast('模拟三选一海克斯：透明悬浮窗已在桌面弹出！');
+    if (step === 'augment-roll-4') showToast('模拟城邦四海克斯：4 卡透明悬浮窗已在桌面弹出！');
     if (step === 'augment-roll-2-synergy') showToast('模拟第 2 轮：已触发【关键暴击 + 珠光护手】强联动！');
     if (step === 'reset') {
       ui.manualHeroId = '';
