@@ -18,7 +18,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 
-const { ConfigStore } = require('./config-store');
+const { ConfigStore, DEFAULT_ROIS_4 } = require('./config-store');
 const { DataService } = require('./data-service');
 const { GameWatcher } = require('./game-watcher');
 const { OcrEngine } = require('./ocr-engine');
@@ -65,6 +65,8 @@ let tray = null;
 let manualHeroId = '';
 let ownedAugments = [];
 let lastOffers = [];
+let lastOfferRois = null;
+let lastSlotCount = 3;
 let lastRecommendation = null;
 let lastOfferSignature = '';
 let consecutiveEmptyScans = 0;
@@ -181,6 +183,8 @@ function buildChampSelectSummary(gs = gameWatcher?.getState()) {
 function resetMatchSessionState({ clearManualHero = false } = {}) {
   ownedAugments = [];
   lastOffers = [];
+  lastOfferRois = null;
+  lastSlotCount = 3;
   lastOfferSignature = '';
   lastRecommendation = null;
   consecutiveEmptyScans = 0;
@@ -204,6 +208,8 @@ function recomputeAndBroadcast(elapsedMs = 0) {
         catalog: data.catalog,
         stats: data.stats,
       }),
+      slotCount: lastSlotCount || lastOffers.length || 3,
+      rois: lastOfferRois,
       elapsedMs,
       timestamp: Date.now(),
     };
@@ -504,8 +510,8 @@ function registerShortcuts() {
       mainWindow.focus();
     }
   });
-  // Instant keyboard lock for overlay cards 1/2/3 (zero mouse interference on Windows!)
-  [0, 1, 2].forEach((idx) => {
+  // Instant keyboard lock for overlay cards 1/2/3/4 (zero mouse interference on Windows!)
+  [0, 1, 2, 3].forEach((idx) => {
     safeRegister(`Alt+${idx + 1}`, () => {
       const offer = lastRecommendation?.offers?.[idx];
       if (!offer || offer.empty || !offer.id) return;
@@ -513,23 +519,26 @@ function registerShortcuts() {
         ownedAugments.push(offer.id);
       }
       lastOffers = [];
+      lastOfferRois = null;
+      lastSlotCount = 3;
       lastOfferSignature = '';
       hideOverlay();
       recomputeAndBroadcast(0);
     });
   });
 }
-
 async function runScan({ manual = false } = {}) {
   const cfg = configStore.get();
   try {
     const res = await ocrEngine.scanScreen(desktopCapturer, screen);
     if (!res) return null;
 
+    const slotCount = res.slotCount || res.matches?.length || 3;
     broadcast('haidou:ocr-status', {
       ok: true,
       manual,
       matchedCount: res.matchedCount,
+      slotCount,
       elapsedMs: res.elapsedMs,
       rawTexts: res.rawTexts,
       timestamp: res.timestamp,
@@ -537,10 +546,12 @@ async function runScan({ manual = false } = {}) {
 
     if (res.matchedCount >= 2 || (manual && res.matchedCount >= 1)) {
       consecutiveEmptyScans = 0;
-      const sig = res.matches.map((m) => m?.id || '_').join('|');
+      const sig = `${slotCount}:${res.matches.map((m) => m?.id || '_').join('|')}`;
       if (manual || sig !== lastOfferSignature) {
         lastOfferSignature = sig;
         lastOffers = res.matches;
+        lastOfferRois = Array.isArray(res.rois) ? res.rois : null;
+        lastSlotCount = slotCount;
         recomputeAndBroadcast(res.elapsedMs);
       }
       if (cfg.overlayEnabled) showOverlay();
@@ -712,6 +723,8 @@ function wireIpc() {
       ownedAugments.push(sid);
     }
     lastOffers = [];
+    lastOfferRois = null;
+    lastSlotCount = 3;
     lastOfferSignature = '';
     hideOverlay();
     return recomputeAndBroadcast(0);
@@ -725,6 +738,8 @@ function wireIpc() {
   ipcMain.handle('haidou:reset-owned', () => {
     ownedAugments = [];
     lastOffers = [];
+    lastOfferRois = null;
+    lastSlotCount = 3;
     lastOfferSignature = '';
     hideOverlay();
     return recomputeAndBroadcast(0);
@@ -775,6 +790,8 @@ function wireIpc() {
       const heroId = String(payload?.heroId || '11');
       ownedAugments = [];
       lastOffers = [];
+      lastOfferRois = null;
+      lastSlotCount = 3;
       const state = gameWatcher.setSimulator({
         phase: 'InProgress',
         heroId,
@@ -792,6 +809,8 @@ function wireIpc() {
         { id: '1068', confidence: 0.98 }, // 循环往复
         { id: '1141', confidence: 0.97 }, // 全心为你
       ];
+      lastOfferRois = null;
+      lastSlotCount = 3;
       const rec = recomputeAndBroadcast(58);
       if (configStore.get().overlayEnabled) showOverlay();
       return rec;
@@ -806,13 +825,33 @@ function wireIpc() {
         { id: '1041', confidence: 0.98 }, // 歌利亚巨人
         { id: '1225', confidence: 0.99 }, // 双刀流
       ];
+      lastOfferRois = null;
+      lastSlotCount = 3;
       const rec = recomputeAndBroadcast(61);
+      if (configStore.get().overlayEnabled) showOverlay();
+      return rec;
+    }
+    if (action === 'augment-roll-4') {
+      if (!getEffectiveHeroId()) {
+        gameWatcher.setSimulator({ phase: 'InProgress', heroId: '11', gameMode: 'KIWI', gameTime: 240 });
+      }
+      lastOffers = [
+        { id: '1047', confidence: 0.99 },
+        { id: '1068', confidence: 0.98 },
+        { id: '1041', confidence: 0.97 },
+        { id: '1225', confidence: 0.98 },
+      ];
+      lastOfferRois = configStore.get().rois4 || DEFAULT_ROIS_4;
+      lastSlotCount = 4;
+      const rec = recomputeAndBroadcast(72);
       if (configStore.get().overlayEnabled) showOverlay();
       return rec;
     }
     if (action === 'reset') {
       ownedAugments = [];
       lastOffers = [];
+      lastOfferRois = null;
+      lastSlotCount = 3;
       lastOfferSignature = '';
       hideOverlay();
       gameWatcher.setSimulator(null);
