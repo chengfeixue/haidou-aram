@@ -200,9 +200,9 @@ function matchOcrText(rawText, index, options = {}) {
 }
 
 /**
- * Match 3 OCR slot texts cleanly (preventing duplicate augment IDs across slots).
+ * Match N (3 or 4) OCR slot texts cleanly (preventing duplicate augment IDs across slots).
  */
-function matchThreeSlots(slotTexts, index, options = {}) {
+function matchSlots(slotTexts, index, options = {}) {
   const minConfidence = options.minConfidence ?? 0.62;
   const used = new Set();
   const initial = slotTexts.map((text, slotIndex) => ({
@@ -237,11 +237,14 @@ function matchThreeSlots(slotTexts, index, options = {}) {
   return results;
 }
 
+const matchThreeSlots = matchSlots;
+
 module.exports = {
   normalizeText,
   levenshtein,
   charDice,
   buildAugmentIndex,
   matchOcrText,
+  matchSlots,
   matchThreeSlots,
 };
