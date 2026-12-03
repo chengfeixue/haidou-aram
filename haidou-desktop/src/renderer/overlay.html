@@ -87,7 +87,7 @@
         font-size: 11px;
       }
 
-      /* 3 floating cards positioned right above each ROI */
+      /* 3 or 4 floating cards positioned right above each ROI */
       .overlay-card {
         position: fixed;
         width: 256px;
@@ -101,6 +101,21 @@
         flex-direction: column;
         gap: 7px;
         transition: transform 0.14s ease, border-color 0.14s ease;
+      }
+      .overlay-card.is-four {
+        width: 224px;
+        padding: 9px 10px;
+        gap: 6px;
+      }
+      .overlay-card.is-four .card-title-row strong {
+        font-size: 13px;
+      }
+      .overlay-card.is-four .card-stats {
+        padding: 5px 6px;
+        gap: 4px;
+      }
+      .overlay-card.is-four .card-stats b {
+        font-size: 12px;
       }
       .overlay-card.is-best {
         border: 1.6px solid var(--gold-bright);
@@ -472,11 +487,26 @@
           return;
         }
 
-        const rois = latestConfig?.rois || [
+        const defaultRois3 = [
           { x: 0.215, y: 0.37, w: 0.165, h: 0.085 },
           { x: 0.418, y: 0.37, w: 0.165, h: 0.085 },
           { x: 0.62, y: 0.37, w: 0.165, h: 0.085 },
         ];
+        const defaultRois4 = [
+          { x: 0.138, y: 0.375, w: 0.15, h: 0.085 },
+          { x: 0.329, y: 0.375, w: 0.15, h: 0.085 },
+          { x: 0.52, y: 0.375, w: 0.15, h: 0.085 },
+          { x: 0.711, y: 0.375, w: 0.15, h: 0.085 },
+        ];
+        const slotCount = Math.max(latestRec.slotCount || 0, latestRec.offers.length || 0);
+        const isFour = slotCount >= 4;
+        const rois =
+          Array.isArray(latestRec.rois) && latestRec.rois.length >= latestRec.offers.length
+            ? latestRec.rois
+            : isFour
+              ? latestConfig?.rois4 || defaultRois4
+              : latestConfig?.rois || defaultRois3;
+        const cardWidth = isFour ? 224 : 256;
         const hero = latestRec.hero;
         const ownedLabel = latestOwned.length ? `已选 ${latestOwned.length} 项` : '暂无已选';
 
@@ -486,6 +516,7 @@
             <span>${hero ? `${esc(hero.name)} · ${hero.tier}级` : '全英雄模式'}</span>
           </span>
           <span class="hud-owned">◆ ${ownedLabel}</span>
+          ${isFour ? '<span class="badge badge-second">4卡城邦</span>' : ''}
           ${latestRec.elapsedMs ? `<span style="color:var(--muted)">OCR ${latestRec.elapsedMs}ms</span>` : ''}
           <button class="hud-btn hud-btn-gold" data-act="scan">重扫 (F8)</button>
           <button class="hud-btn" data-act="hide">收起 (Alt+X)</button>
@@ -496,7 +527,7 @@
             if (item.empty) return '';
             const roi = rois[idx] || rois[0];
             const centerX = (roi.x + roi.w / 2) * window.innerWidth;
-            const left = Math.max(12, Math.min(window.innerWidth - 268, centerX - 128));
+            const left = Math.max(10, Math.min(window.innerWidth - cardWidth - 10, centerX - cardWidth / 2));
             // Position card right above the ROI box (fallback below if ROI is very near top)
             const roiTopPx = roi.y * window.innerHeight;
             const top = roiTopPx > 230 ? roiTopPx - 218 : Math.min(window.innerHeight - 230, (roi.y + roi.h) * window.innerHeight + 12);
@@ -508,7 +539,7 @@
               : '—';
             const deltaCls = item.delta > 0 ? 'num-win' : item.delta < 0 ? 'num-loss' : '';
 
-            return `<article class="overlay-card interactive${isBest ? ' is-best' : ''}" style="left:${Math.round(left)}px;top:${Math.round(top)}px">
+            return `<article class="overlay-card interactive${isBest ? ' is-best' : ''}${isFour ? ' is-four' : ''}" style="left:${Math.round(left)}px;top:${Math.round(top)}px">
               <div class="card-top">
                 ${
                   isBest
