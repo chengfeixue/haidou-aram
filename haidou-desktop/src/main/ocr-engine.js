@@ -5,7 +5,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const readline = require('node:readline');
-const { matchThreeSlots } = require('../shared/augment-matcher');
+const { DEFAULT_ROIS, DEFAULT_ROIS_4 } = require('./config-store');
+const { matchSlots } = require('../shared/augment-matcher');
 
 function resolveUnpackedPath(relativePath) {
   const base = path.resolve(__dirname, '../..', relativePath);
@@ -192,18 +193,62 @@ class OcrEngine {
     };
   }
 
-  async recognizeImageFile(imagePath, roisOverride = null) {
-    const rois = roisOverride || this.getConfig().rois;
-    const index = this.getAugmentIndex();
+  async _recognizeWithRois(imagePath, rois, index) {
     const res = await this.worker.recognize(imagePath, rois);
     if (res.error) throw new Error(res.error);
     const rawTexts = Array.isArray(res.texts) ? res.texts : [];
-    const matches = matchThreeSlots(rawTexts, index);
+    const matches = matchSlots(rawTexts, index);
+    const matched = matches.filter(Boolean);
+    const avgConfidence = matched.length
+      ? matched.reduce((sum, m) => sum + (m.confidence || 0), 0) / matched.length
+      : 0;
     return {
       rawTexts,
       matches,
-      matchedCount: matches.filter(Boolean).length,
+      matchedCount: matched.length,
+      slotCount: rois.length,
+      rois,
+      avgConfidence,
       elapsedMs: res.elapsedMs ?? 0,
+      timestamp: Date.now(),
+    };
+  }
+
+  async recognizeImageFile(imagePath, roisOverride = null) {
+    const index = this.getAugmentIndex();
+
+    // Explicit ROIs (e.g. from Calibrator testing a specific 3-card or 4-card set)
+    if (Array.isArray(roisOverride) && roisOverride.length > 0) {
+      const res = await this._recognizeWithRois(imagePath, roisOverride, index);
+      const { avgConfidence: _drop, ...out } = res;
+      return out;
+    }
+
+    // Auto mode: run standard 3-card ROIs first (zero extra latency on normal 3-card rounds).
+    // If < 3 matches, also check 4-card region/portal layout on the exact same frame and pick the better fit.
+    const cfg = this.getConfig() || {};
+    const rois3 = Array.isArray(cfg.rois) && cfg.rois.length === 3 ? cfg.rois : DEFAULT_ROIS;
+    const rois4 = Array.isArray(cfg.rois4) && cfg.rois4.length === 4 ? cfg.rois4 : DEFAULT_ROIS_4;
+
+    const res3 = await this._recognizeWithRois(imagePath, rois3, index);
+    if (res3.matchedCount >= 3) {
+      const { avgConfidence: _drop, ...out } = res3;
+      return out;
+    }
+
+    const res4 = await this._recognizeWithRois(imagePath, rois4, index);
+    const totalElapsedMs = (res3.elapsedMs || 0) + (res4.elapsedMs || 0);
+    const prefer4 =
+      res4.matchedCount > res3.matchedCount ||
+      (res4.matchedCount === res3.matchedCount &&
+        res4.matchedCount > 0 &&
+        res4.avgConfidence > res3.avgConfidence);
+
+    const winner = prefer4 ? res4 : res3;
+    const { avgConfidence: _drop, ...out } = winner;
+    return {
+      ...out,
+      elapsedMs: totalElapsedMs,
       timestamp: Date.now(),
     };
   }
@@ -214,7 +259,7 @@ class OcrEngine {
     try {
       const cfg = this.getConfig();
       const captured = await this.captureScreenPng(desktopCapturer, screen, cfg.displayId);
-      return await this.recognizeImageFile(captured.imagePath, cfg.rois);
+      return await this.recognizeImageFile(captured.imagePath);
     } finally {
       this.busy = false;
     }
