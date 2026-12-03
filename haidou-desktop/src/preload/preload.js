@@ -17,8 +17,11 @@ contextBridge.exposeInMainWorld('haidouDesktop', {
   updateConfig: (patch) => ipcRenderer.invoke('haidou:update-config', patch),
   resetRois: () => ipcRenderer.invoke('haidou:reset-rois'),
 
-  // Data Sync
+  // Data Sync & App Updates
   syncDataNow: () => ipcRenderer.invoke('haidou:sync-data'),
+  checkForUpdates: () => ipcRenderer.invoke('haidou:check-update'),
+  downloadAndInstallUpdate: () => ipcRenderer.invoke('haidou:download-update'),
+  openExternal: (url) => ipcRenderer.invoke('haidou:open-external', url),
 
   // OCR & Calibration
   scanNow: () => ipcRenderer.invoke('haidou:scan-now'),
@@ -50,4 +53,5 @@ contextBridge.exposeInMainWorld('haidouDesktop', {
   onDataUpdated: (cb) => subscribe('haidou:data-updated', cb),
   onConfigUpdated: (cb) => subscribe('haidou:config-updated', cb),
   onOcrStatus: (cb) => subscribe('haidou:ocr-status', cb),
+  onUpdateStatus: (cb) => subscribe('haidou:update-status', cb),
 });
