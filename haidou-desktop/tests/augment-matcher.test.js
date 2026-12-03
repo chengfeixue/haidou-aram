@@ -7,6 +7,7 @@ const path = require('node:path');
 const {
   buildAugmentIndex,
   matchOcrText,
+  matchSlots,
   matchThreeSlots,
 } = require('../src/shared/augment-matcher');
 
@@ -70,5 +71,18 @@ test('matchThreeSlots resolves 3 distinct augments cleanly', () => {
   assert.deepEqual(
     res.map((r) => r.name),
     ['珠光护手', '关键暴击', '歌利亚巨人'],
+  );
+});
+
+test('matchSlots resolves 4 distinct portal/region augments cleanly', () => {
+  const res = matchSlots(
+    ['没 法 力 ， 没 同 以', '* 果 化', '冰 寒', '物 转 魔 法'],
+    index,
+  );
+  assert.equal(res.length, 4);
+  assert.equal(res.filter(Boolean).length, 4);
+  assert.deepEqual(
+    res.map((r) => r.name),
+    ['没法力，没问题', '水果化', '冰寒', '物理转魔法'],
   );
 });
