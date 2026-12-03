@@ -21,6 +21,8 @@ const ICONS = {
   eye: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>',
   bolt: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4.5 13.5H11.5L10.5 22L19.5 10.5H12.5L13 2Z"/></svg>',
   check: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  download: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>',
+  refresh: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8m0-5v5h-5"/></svg>',
 };
 
 const workspace = document.getElementById('workspace');
@@ -50,6 +52,8 @@ let ocrHealth = { ready: true, label: '本地 OCR 就绪' };
 let ownedAugments = [];
 let recommendation = null;
 let lastOcr = null;
+let appVersion = '2.0.0';
+let updateState = null;
 let toastTimer = null;
 
 const ui = {
@@ -176,7 +180,9 @@ function tierTag(tier) {
 
 // ==================== SIDEBAR LIVE CARD ====================
 function paintSidebar() {
-  sbPatch.textContent = `国服 ${patchLabel(status?.patch || catalog?.patch)}`;
+  const verText = `国服 ${patchLabel(status?.patch || catalog?.patch)} · v${appVersion}`;
+  sbPatch.textContent = updateState?.hasUpdate ? `有新版 v${updateState.latestVersion}` : verText;
+  sbPatch.style.color = updateState?.hasUpdate ? 'var(--gold-bright)' : '';
 
   for (const btn of document.querySelectorAll('.sb-nav-item')) {
     if (btn.dataset.view === ui.view) btn.setAttribute('aria-current', 'page');
@@ -1088,19 +1094,92 @@ function renderSettingsView() {
           <kbd>${esc(config?.hotkeys?.toggleMain || 'Alt+H')}</kbd>
         </div>
         <div style="display:flex;gap:8px;margin-top:4px">
-          <input class="input" id="cfg-server-url" value="${esc(config?.serverUrl || '')}" placeholder="http://47.101.35.248">
+          <input class="input" id="cfg-server-url" value="${esc(config?.serverUrl || '')}" placeholder="留空默认从开源镜像同步（可填自建 H5 地址）">
           <button class="btn btn-cyan" data-act="save-sync" style="white-space:nowrap">保存并同步</button>
         </div>
         <p class="muted" style="font-size:12px">
-          当前数据来源：${dataInfo?.source === 'remote' ? '线上最新同步' : dataInfo?.source === 'cache' ? '本地缓存' : '内置离线快照'} · 国服版本 ${patchLabel(status?.patch || catalog?.patch)}
+          当前数据来源：${dataInfo?.source === 'remote' ? '线上最新同步' : dataInfo?.source === 'cache' ? '本地缓存' : '内置离线快照'} · 国服版本 ${patchLabel(status?.patch || catalog?.patch)} · 样本 ${stats?.matches ? `${Math.round(stats.matches / 10000)} 万场` : '已就绪'}
         </p>
       </section>
     </div>
 
+    ${(() => {
+      const up = updateState || { status: 'idle', currentVersion: appVersion };
+      const isChecking = up.status === 'checking';
+      const isDownloading = up.status === 'downloading';
+      const hasUpdate = Boolean(up.hasUpdate);
+      const badgeCls = hasUpdate ? 'warn' : up.status === 'error' ? 'warn' : up.status === 'up-to-date' ? 'ok' : 'wait';
+      const badgeText =
+        isChecking
+          ? '正在检测…'
+          : isDownloading
+            ? `下载中 ${up.percent || 0}%`
+            : up.status === 'ready'
+              ? '已下载，准备安装'
+              : hasUpdate
+                ? `发现新版本 v${up.latestVersion}`
+                : up.status === 'up-to-date'
+                  ? '已是最新版本'
+                  : up.status === 'error'
+                    ? '检测失败'
+                    : '未检测';
+      const sizeText = up.size ? `（${(up.size / 1024 / 1024).toFixed(1)} MB）` : '';
+      const dlText =
+        up.totalBytes > 0
+          ? `${(up.receivedBytes / 1024 / 1024).toFixed(1)} / ${(up.totalBytes / 1024 / 1024).toFixed(1)} MB`
+          : `${(up.receivedBytes / 1024 / 1024).toFixed(1)} MB`;
+      return `<section class="card${hasUpdate ? ' card-gold' : ''}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <div>
+            <h3>客户端版本与在线更新</h3>
+            <p class="muted" style="font-size:12px;margin-top:3px">当前客户端版本：<strong>v${esc(appVersion)}</strong>${up.latestVersion ? ` · 线上最新：v${esc(up.latestVersion)}${sizeText}` : ''}</p>
+          </div>
+          <span class="check-badge ${badgeCls}">${esc(badgeText)}</span>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <strong>启动时自动检测客户端新版本</strong>
+            <div class="muted" style="font-size:12px">从 GitHub Releases 自动查询新版本并提示一键升级</div>
+          </div>
+          <input type="checkbox" class="toggle" data-cfg="autoCheckUpdate" ${config?.autoCheckUpdate !== false ? 'checked' : ''}>
+        </div>
+
+        ${
+          isDownloading
+            ? `<div class="update-progress-wrap">
+                <div class="update-progress-head">
+                  <span>正在下载安装包 ${esc(up.fileName || '')}…</span>
+                  <span>${esc(dlText)} · ${up.percent || 0}%</span>
+                </div>
+                <div class="update-progress-track"><div class="update-progress-bar" style="width:${Math.max(2, up.percent || 0)}%"></div></div>
+              </div>`
+            : ''
+        }
+
+        ${up.error ? `<p style="font-size:12px;color:var(--loss)">${esc(up.error)}</p>` : ''}
+        ${
+          hasUpdate && up.releaseNotes
+            ? `<div class="update-notes">${esc(up.releaseNotes.slice(0, 600))}</div>`
+            : ''
+        }
+
+        <div class="cta-row">
+          <button class="btn btn-cyan" data-act="check-update" ${isChecking || isDownloading ? 'disabled' : ''}>${ICONS.refresh}<span>${isChecking ? '正在检查更新…' : '立即检查更新'}</span></button>
+          ${
+            hasUpdate && up.downloadUrl
+              ? `<button class="btn btn-gold" data-act="download-update" ${isDownloading ? 'disabled' : ''}>${ICONS.download}<span>${isDownloading ? '正在下载安装包…' : `下载并安装 v${esc(up.latestVersion)}`}</span></button>`
+              : ''
+          }
+          <button class="btn btn-ghost" data-act="open-releases">前往 GitHub Releases</button>
+        </div>
+      </section>`;
+    })()}
+
     <section class="card">
       <h3>安全与合规说明</h3>
       <p class="muted" style="font-size:12.5px;line-height:1.65">
-        本客户端采用 <strong>100% 零内存注入架构</strong>：仅通过本地只读 LCU / Live Client Data（127.0.0.1:2999）读取英雄信息，并通过系统原生本地 OCR（Windows WinRT OCR / macOS Apple Vision）识别屏幕文字，不修改任何游戏客户端文件，不模拟鼠标键盘操作。仅限个人自用，首次上机建议先在自定义或小号中校准体验。
+        本客户端采用 <strong>100% 零内存注入架构</strong>：仅通过本地只读 LCU / Live Client Data（127.0.0.1:2999）读取英雄信息，并通过系统原生本地 OCR（Windows WinRT OCR / macOS Apple Vision）识别屏幕文字，不修改任何游戏客户端文件，不模拟鼠标键盘操作。仅限个人学习与自用。
       </p>
     </section>
   </div>`;
@@ -1251,15 +1330,37 @@ workspace.addEventListener('click', async (e) => {
     return;
   }
   if (act === 'save-sync') {
-    const val = document.getElementById('cfg-server-url')?.value?.trim();
-    if (val) config = await api.updateConfig({ serverUrl: val });
-    showToast('正在从线上服务器同步最新国服数据…');
+    const val = document.getElementById('cfg-server-url')?.value?.trim() || '';
+    config = await api.updateConfig({ serverUrl: val });
+    showToast('正在同步最新国服数据…');
     const res = await api.syncDataNow();
     dataInfo = { ...dataInfo, source: res.source || dataInfo.source };
     if (res.error) showToast(`同步失败（已使用本地数据）：${res.error}`);
     else showToast(res.updated ? '✓ 已更新至最新国服快照' : '✓ 当前已是最新国服数据');
     await loadData();
     paint();
+    return;
+  }
+  if (act === 'check-update') {
+    showToast('正在检测客户端新版本…');
+    updateState = await api.checkForUpdates();
+    if (updateState?.hasUpdate) showToast(`发现新版本 v${updateState.latestVersion}，可一键下载更新！`);
+    else if (updateState?.status === 'error') showToast(`检测失败：${updateState.error}`);
+    else showToast(`当前已是最新版本 v${appVersion}`);
+    paint();
+    return;
+  }
+  if (act === 'download-update') {
+    showToast('开始下载新版安装包，下载完成后将自动启动安装程序…');
+    const res = await api.downloadAndInstallUpdate();
+    if (res?.error) showToast(`下载失败：${res.error}`);
+    paint();
+    return;
+  }
+  if (act === 'open-releases') {
+    const repo = config?.updateRepo || 'kaifa5ji/snow';
+    await api.openExternal(updateState?.releaseUrl || `https://github.com/${repo}/releases`);
+    return;
   }
 });
 
@@ -1278,6 +1379,7 @@ async function loadData() {
 // ==================== BOOTSTRAP ====================
 (async () => {
   const [boot] = await Promise.all([api.getBootstrap(), loadData()]);
+  appVersion = boot.appVersion || appVersion;
   config = boot.config;
   gameState = boot.gameState;
   dataInfo = boot.dataInfo;
@@ -1285,6 +1387,7 @@ async function loadData() {
   ocrHealth = boot.ocrHealth || ocrHealth;
   ownedAugments = boot.ownedAugments || [];
   recommendation = boot.recommendation || null;
+  updateState = boot.updateState || null;
 
   api.onGameState((gs) => {
     const prevPhase = gameState?.phase;
@@ -1323,6 +1426,15 @@ async function loadData() {
   api.onDataUpdated(async (info) => {
     dataInfo = { ...dataInfo, ...info };
     await loadData();
+    paint();
+  });
+
+  api.onUpdateStatus?.((st) => {
+    const newlyAvailable = st?.hasUpdate && !updateState?.hasUpdate;
+    updateState = st;
+    if (newlyAvailable) {
+      showToast(`发现客户端新版本 v${st.latestVersion}，可在「设置与校准」中一键更新`);
+    }
     paint();
   });
 
