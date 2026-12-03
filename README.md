@@ -71,7 +71,7 @@ H5 网页端内置「Windows 客户端」专属下载页（`#download`），自�
 
 ### 普通玩家：直接下载使用
 
-1. 打开本项目 [GitHub Releases](https://github.com/kaifa5ji/snow/releases)（或通过已部署的 H5 网站顶部 **「Windows 客户端」** 页面）下载最新的 `Haidou-*-x64-Setup.exe` 安装版或 `Portable.exe` 绿色便携版。
+1. 打开本项目 [GitHub Releases](https://github.com/chengfeixue/haidou-aram/releases)（或通过已部署的 H5 网站顶部 **「Windows 客户端」** 页面）下载最新的 `Haidou-*-x64-Setup.exe` 安装版或 `Portable.exe` 绿色便携版。
 2. 在《英雄联盟》视频设置中将画面模式设为 **「无边框」**。
 3. 启动 **海斗图谱** 客户端即可在后台自动联动；常用全局快捷键：
    - `F8`：立即识别当前屏幕海克斯（重随后按一下立刻刷新）
@@ -128,7 +128,8 @@ git push origin v2.1.0
 ## 目录结构
 
 ```text
-snow/
+haidou-aram/
+
 ├── .github/workflows/
 │   └── build-desktop.yml       # Windows 自动打包与 GitHub Release 发布工作流
 ├── docs/images/                # README 界面预览截图
