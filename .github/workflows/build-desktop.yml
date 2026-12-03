@@ -22,6 +22,10 @@ jobs:
         working-directory: haidou-desktop
         run: npm install
 
+      - name: Sync web assets & run tests on Windows
+        working-directory: haidou-desktop
+        run: npm run sync-web && npm test
+
       - name: Build Windows installer and portable exe
         working-directory: haidou-desktop
         run: npm run build:win

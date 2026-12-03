@@ -57,6 +57,7 @@ let isQuitting = false;
 const preloadPath = path.join(__dirname, '../preload/preload.js');
 const rendererRoot = path.resolve(__dirname, '../renderer');
 const webRoot = path.resolve(__dirname, '../../web');
+const assetsRoot = path.resolve(__dirname, '../../assets');
 
 function broadcast(channel, payload) {
   for (const win of [mainWindow, overlayWindow, calibratorWindow]) {
@@ -157,6 +158,7 @@ function getTargetDisplay() {
 }
 
 function createMainWindow() {
+  const appIconPath = path.join(assetsRoot, 'icon.png');
   mainWindow = new BrowserWindow({
     width: 1240,
     height: 820,
@@ -164,6 +166,7 @@ function createMainWindow() {
     minHeight: 620,
     backgroundColor: '#070b14',
     title: '海斗图谱 Desktop · 海克斯大乱斗实时助手',
+    icon: fs.existsSync(appIconPath) ? appIconPath : undefined,
     webPreferences: {
       preload: preloadPath,
       contextIsolation: true,
@@ -273,14 +276,13 @@ function openDemoGame() {
 }
 
 function createTray() {
-  // Lightweight inline 18x18 Hextech icon
-  const svg =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24">' +
-    '<path d="M12 2L21 7V17L12 22L3 17V7L12 2Z" fill="#0b1324" stroke="#c8aa6e" stroke-width="2"/>' +
-    '<path d="M12 7L17 12L12 17L7 12L12 7Z" fill="#0ac8b9"/></svg>';
-  const icon = nativeImage.createFromDataURL(
-    `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`,
-  );
+  const trayPath = path.join(assetsRoot, process.platform === 'win32' ? 'icon.ico' : 'tray.png');
+  let icon = fs.existsSync(trayPath)
+    ? nativeImage.createFromPath(trayPath)
+    : nativeImage.createEmpty();
+  if (process.platform === 'darwin' && !icon.isEmpty()) {
+    icon = icon.resize({ width: 18, height: 18 });
+  }
   tray = new Tray(icon);
   tray.setToolTip('海斗图谱 Desktop');
   const rebuildMenu = () => {

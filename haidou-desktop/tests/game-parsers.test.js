@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   parseLcuCommandLine,
+  parseLockfile,
   parseChampSelectSession,
 } = require('../src/main/lcu-client');
 const {
@@ -25,6 +26,14 @@ test('parses Windows WeGame and macOS LeagueClientUx command lines', () => {
     token: 'xYz_123-Token',
   });
   assert.equal(parseLcuCommandLine('random process'), null);
+});
+
+test('parses LeagueClient lockfile fallback format', () => {
+  assert.deepEqual(
+    parseLockfile('LeagueClient:12844:59123:aBcDeFg123456:https'),
+    { port: 59123, token: 'aBcDeFg123456' },
+  );
+  assert.equal(parseLockfile('invalid'), null);
 });
 
 test('parses ARAM champ-select session with local hero and bench champions', () => {

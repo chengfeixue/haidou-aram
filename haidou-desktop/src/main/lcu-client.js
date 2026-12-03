@@ -1,7 +1,9 @@
 'use strict';
 
 const { execFile } = require('node:child_process');
+const fs = require('node:fs');
 const https = require('node:https');
+const path = require('node:path');
 
 const LOCAL_AGENT = new https.Agent({ rejectUnauthorized: false, keepAlive: true });
 
@@ -13,6 +15,63 @@ function parseLcuCommandLine(commandLine = '') {
     port: Number(portMatch[1]),
     token: tokenMatch[1],
   };
+}
+
+/**
+ * Parse LOL LeagueClient lockfile format:
+ *   LeagueClient:12345:54321:auth_token_here:https
+ */
+function parseLockfile(content = '') {
+  const parts = String(content).trim().split(':');
+  if (parts.length < 5) return null;
+  const port = Number(parts[2]);
+  const token = parts[3];
+  if (!Number.isFinite(port) || port <= 0 || !token) return null;
+  return { port, token };
+}
+
+function getCandidateLockfilePaths() {
+  if (process.platform === 'win32') {
+    const drives = ['C', 'D', 'E', 'F', 'G'];
+    const suffixes = [
+      'WeGameApps\\英雄联盟\\LeagueClient\\lockfile',
+      'Program Files\\腾讯游戏\\英雄联盟\\LeagueClient\\lockfile',
+      'Program Files (x86)\\腾讯游戏\\英雄联盟\\LeagueClient\\lockfile',
+      '腾讯游戏\\英雄联盟\\LeagueClient\\lockfile',
+      '英雄联盟\\LeagueClient\\lockfile',
+      'Riot Games\\League of Legends\\lockfile',
+    ];
+    const paths = [];
+    for (const d of drives) {
+      for (const s of suffixes) paths.push(`${d}:\\${s}`);
+    }
+    return paths;
+  }
+  if (process.platform === 'darwin') {
+    return ['/Applications/League of Legends.app/Contents/LoL/lockfile'];
+  }
+  return [];
+}
+
+function discoverFromLockfiles(customLolDir = '') {
+  const candidates = [];
+  if (customLolDir) {
+    candidates.push(path.join(customLolDir, 'lockfile'));
+    candidates.push(path.join(customLolDir, 'LeagueClient', 'lockfile'));
+  }
+  candidates.push(...getCandidateLockfilePaths());
+
+  for (const fp of candidates) {
+    try {
+      if (!fs.existsSync(fp)) continue;
+      const content = fs.readFileSync(fp, 'utf-8');
+      const parsed = parseLockfile(content);
+      if (parsed) return parsed;
+    } catch {
+      // Ignore unreadable lockfile paths
+    }
+  }
+  return null;
 }
 
 function parseChampSelectSession(session) {
@@ -48,7 +107,7 @@ function parseChampSelectSession(session) {
   };
 }
 
-function discoverLcuCredentials() {
+function discoverLcuFromProcess() {
   return new Promise((resolve) => {
     if (process.platform === 'win32') {
       execFile(
@@ -77,6 +136,13 @@ function discoverLcuCredentials() {
       resolve(null);
     }
   });
+}
+
+async function discoverLcuCredentials(customLolDir = '') {
+  const fromProc = await discoverLcuFromProcess();
+  if (fromProc) return fromProc;
+  // Fallback: read LeagueClient\lockfile (works even when WeGame runs elevated on Windows!)
+  return discoverFromLockfiles(customLolDir);
 }
 
 function lcuGet(creds, endpoint, timeoutMs = 2000) {
@@ -121,7 +187,8 @@ function lcuGet(creds, endpoint, timeoutMs = 2000) {
 }
 
 class LcuClient {
-  constructor() {
+  constructor({ getLolDir } = {}) {
+    this.getLolDir = getLolDir || (() => '');
     this.creds = null;
     this.lastDiscoverAt = 0;
   }
@@ -131,7 +198,7 @@ class LcuClient {
     if (!this.creds) {
       if (now - this.lastDiscoverAt < 4000) return { connected: false };
       this.lastDiscoverAt = now;
-      this.creds = await discoverLcuCredentials();
+      this.creds = await discoverLcuCredentials(this.getLolDir());
       if (!this.creds) return { connected: false };
     }
 
@@ -166,5 +233,6 @@ class LcuClient {
 module.exports = {
   LcuClient,
   parseLcuCommandLine,
+  parseLockfile,
   parseChampSelectSession,
 };

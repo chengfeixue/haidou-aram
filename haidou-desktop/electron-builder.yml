@@ -8,6 +8,7 @@ directories:
 files:
   - src/**/*
   - web/**/*
+  - assets/**/*
   - bin/**/*
   - package.json
   - "!tests/**"
@@ -18,6 +19,7 @@ asarUnpack:
   - bin/**/*
 
 win:
+  icon: assets/icon.ico
   target:
     - target: nsis
       arch:
@@ -35,6 +37,7 @@ nsis:
   shortcutName: 海斗图谱
 
 mac:
+  icon: assets/icon.png
   category: public.app-category.utilities
   target:
     - dmg
