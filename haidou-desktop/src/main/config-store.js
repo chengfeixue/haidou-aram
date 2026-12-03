@@ -13,7 +13,7 @@ const DEFAULT_ROIS = [
 
 const DEFAULT_CONFIG = {
   serverUrl: '',
-  updateRepo: 'kaifa5ji/snow',
+  updateRepo: 'chengfeixue/haidou-aram',
   autoCheckUpdate: true,
   autoScan: true,
   scanIntervalMs: 850,
