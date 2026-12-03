@@ -39,7 +39,7 @@ function pickWindowsAsset(assets = []) {
 class AppUpdater {
   constructor({ currentVersion, getRepo, platform = process.platform }) {
     this.currentVersion = String(currentVersion || '0.0.0');
-    this.getRepo = getRepo || (() => 'kaifa5ji/snow');
+    this.getRepo = getRepo || (() => 'chengfeixue/haidou-aram');
     this.platform = platform;
     this.state = {
       status: 'idle', // idle | checking | available | up-to-date | downloading | ready | error
@@ -70,7 +70,7 @@ class AppUpdater {
   }
 
   async checkForUpdates() {
-    const repo = String(this.getRepo() || 'kaifa5ji/snow').trim();
+    const repo = String(this.getRepo() || 'chengfeixue/haidou-aram').trim();
     const releasePageFallback = `https://github.com/${repo}/releases`;
     this._setState({ status: 'checking', error: '' });
 
