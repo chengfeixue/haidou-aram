@@ -90,7 +90,7 @@ export async function initDesktopBridge({
                   <label class="dt-check"><input type="checkbox" data-cfg="overlayEnabled" ${config.overlayEnabled ? 'checked' : ''} /> 允许透明置顶悬浮窗</label>
                 </div>
                 <div class="dt-settings-row" style="margin-top:8px">
-                  <input class="control" style="flex:1;min-height:32px;padding:4px 10px;font-size:0.82rem" id="dt-server-url" value="${esc(config.serverUrl || '')}" placeholder="线上数据服务地址，如 http://47.101.35.248" />
+                  <input class="control" style="flex:1;min-height:32px;padding:4px 10px;font-size:0.82rem" id="dt-server-url" value="${esc(config.serverUrl || '')}" placeholder="自定义线上数据服务地址（留空默认开源镜像）" />
                   <button type="button" class="btn btn-ghost btn-sm" data-dt="save-url">保存地址</button>
                   <button type="button" class="btn btn-cyan btn-sm" data-dt="sync">立即同步数据</button>
                 </div>

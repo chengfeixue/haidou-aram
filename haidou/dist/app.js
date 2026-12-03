@@ -102,6 +102,161 @@ let stats = null;
 let status = null;
 let catalogListState = null;
 let pagedList = null;
+let desktopRelease = {
+  loaded: false,
+  loading: false,
+  repo: 'kaifa5ji/snow',
+  version: '2.1.0',
+  publishedAt: '',
+  setupUrl: '',
+  setupName: '',
+  setupSize: 0,
+  portableUrl: '',
+  portableName: '',
+  portableSize: 0,
+  releaseUrl: 'https://github.com/kaifa5ji/snow/releases',
+  source: 'fallback',
+};
+
+async function loadDesktopReleaseInfo() {
+  if (desktopRelease.loaded || desktopRelease.loading) return;
+  desktopRelease.loading = true;
+  try {
+    // 1. Optional self-hosted download manifest (e.g. /downloads/latest.json on custom H5 server)
+    try {
+      const localRes = await fetch('downloads/latest.json', { cache: 'no-cache' });
+      if (localRes.ok) {
+        const local = await localRes.json();
+        if (local?.setupUrl || local?.portableUrl) {
+          Object.assign(desktopRelease, {
+            loaded: true,
+            loading: false,
+            version: String(local.version || desktopRelease.version).replace(/^v/i, ''),
+            publishedAt: local.publishedAt || '',
+            setupUrl: local.setupUrl || '',
+            setupName: local.setupName || 'Haidou-Setup-x64.exe',
+            setupSize: Number(local.setupSize || 0),
+            portableUrl: local.portableUrl || '',
+            portableName: local.portableName || 'Haidou-Portable-x64.exe',
+            portableSize: Number(local.portableSize || 0),
+            releaseUrl: local.releaseUrl || desktopRelease.releaseUrl,
+            source: 'self-hosted',
+          });
+          if (state.route.startsWith('download')) paint();
+          return;
+        }
+      }
+    } catch {
+      // No local manifest; query GitHub Releases next
+    }
+
+    // 2. GitHub Releases latest API
+    const ghRes = await fetch(`https://api.github.com/repos/${desktopRelease.repo}/releases/latest`, {
+      headers: { Accept: 'application/vnd.github+json' },
+    });
+    if (ghRes.ok) {
+      const rel = await ghRes.json();
+      const assets = Array.isArray(rel.assets) ? rel.assets : [];
+      const setup = assets.find((a) => /setup.*\.exe$/i.test(a.name || '')) || assets.find((a) => /\.exe$/i.test(a.name || ''));
+      const portable = assets.find((a) => /portable.*\.exe$/i.test(a.name || ''));
+      Object.assign(desktopRelease, {
+        loaded: true,
+        loading: false,
+        version: String(rel.tag_name || rel.name || desktopRelease.version).replace(/^v/i, ''),
+        publishedAt: rel.published_at || '',
+        setupUrl: setup?.browser_download_url || '',
+        setupName: setup?.name || '',
+        setupSize: Number(setup?.size || 0),
+        portableUrl: portable?.browser_download_url || '',
+        portableName: portable?.name || '',
+        portableSize: Number(portable?.size || 0),
+        releaseUrl: rel.html_url || desktopRelease.releaseUrl,
+        source: 'github',
+      });
+    } else {
+      desktopRelease.loaded = true;
+      desktopRelease.loading = false;
+    }
+  } catch {
+    desktopRelease.loaded = true;
+    desktopRelease.loading = false;
+  }
+  if (state.route.startsWith('download')) paint();
+}
+
+function showDownload() {
+  if (!desktopRelease.loaded && !desktopRelease.loading) {
+    loadDesktopReleaseInfo();
+  }
+  const rel = desktopRelease;
+  const fmtSize = (b) => (b > 0 ? ` (${(b / 1024 / 1024).toFixed(1)} MB)` : '');
+  const setupHref = rel.setupUrl || rel.releaseUrl;
+  const portableHref = rel.portableUrl || rel.releaseUrl;
+  const isDirectSetup = Boolean(rel.setupUrl);
+  const isDirectPortable = Boolean(rel.portableUrl);
+
+  return `<div class="dl-page">
+    <section class="dl-hero">
+      <div class="dl-badge-row">
+        <span class="dl-pill">Windows 10 / 11 (64 位)</span>
+        <span class="dl-pill is-cyan">当前最新 v${esc(rel.version)}</span>
+        <span class="dl-pill is-cyan">零内存注入 · 本地 WinRT OCR</span>
+      </div>
+      <h1>海斗图谱 Windows PC 实时助手客户端</h1>
+      <p class="dl-lead">
+        专为海克斯大乱斗打造的开源桌面伴侣：选人阶段自动读取 2~3 张候选英雄卡牌并弹出顶部胜率浮条，对局内按 <kbd>F8</kbd> 或自动本地 OCR 40ms 识别海克斯三选一与强联动，无需切屏查表。
+      </p>
+      <div class="dl-actions">
+        <a class="dl-btn dl-btn-primary" href="${esc(setupHref)}" target="_blank" rel="noreferrer"${isDirectSetup ? ' download' : ''}>
+          ⬇ ${isDirectSetup ? `下载 Windows 安装版${fmtSize(rel.setupSize)}` : '前往 GitHub Releases 下载安装包'}
+        </a>
+        ${
+          isDirectPortable
+            ? `<a class="dl-btn dl-btn-secondary" href="${esc(portableHref)}" target="_blank" rel="noreferrer" download>📦 下载绿色免安装版${fmtSize(rel.portableSize)}</a>`
+            : ''
+        }
+        <a class="dl-btn dl-btn-ghost" href="${esc(rel.releaseUrl)}" target="_blank" rel="noreferrer">查看全部版本与更新日志 →</a>
+      </div>
+      <div class="dl-meta">
+        ${
+          rel.loading
+            ? '正在检测最新客户端发行版…'
+            : isDirectSetup
+              ? `文件：${esc(rel.setupName)}${rel.publishedAt ? ` · 发布时间：${esc(time(rel.publishedAt))}` : ''} · 支持客户端内置一键检测更新`
+              : '提示：仓库发布新版本 Release 后，此页面会自动显示一键直链安装包。'
+        }
+      </div>
+    </section>
+
+    <section class="dl-feature-grid">
+      <article class="dl-feature-card">
+        <strong>选人 2~3 张英雄卡牌秒出胜率</strong>
+        <p>通过本地只读 LCU 接口实时读取首次发卡的 2~3 位候选英雄与公共备选池，屏幕顶部自动弹出透明胜率浮条，直接标出 S/A 梯队与首选拿取。</p>
+      </article>
+      <article class="dl-feature-card">
+        <strong>局内 40ms 本地 OCR 悬浮推荐</strong>
+        <p>内置 Windows 系统原生 WinRT 离线 OCR 引擎与 282 项模糊纠错，自动按当前英雄组合胜率、相对胜差与已选海克斯强联动推荐首选。</p>
+      </article>
+      <article class="dl-feature-card">
+        <strong>100% 零注入安全只读架构</strong>
+        <p>不修改游戏客户端文件、不读取游戏内存、不模拟鼠标键盘。悬浮窗采用原生 WS_EX_TRANSPARENT 鼠标穿透，绝不遮挡团战与选卡点击。</p>
+      </article>
+      <article class="dl-feature-card">
+        <strong>内置数据同步 + 在线检测更新</strong>
+        <p>自动同步最新国服胜率快照（3,500 万+ 有效场次），客户端内置「检测更新」与一键下载安装，始终保持最新版本。</p>
+      </article>
+    </section>
+
+    <section class="dl-steps-card">
+      <h2>3 步快速上手</h2>
+      <ol class="dl-steps-list">
+        <li><strong>1. 下载并安装客户端</strong>推荐下载安装版（Setup.exe）或绿色便携版，双击启动后可在后台托盘常驻。</li>
+        <li><strong>2. 游戏画面设为「无边框」</strong>在英雄联盟视频设置中选择「无边框窗口」，即可在游戏画面上方直接看到透明推荐浮层。</li>
+        <li><strong>3. 开局自动联动 / F8 随时重扫</strong>选人与进游戏均全自动识别；局内重随海克斯后按 <kbd>F8</kbd> 即可 40ms 重扫，<kbd>Alt+X</kbd> 随时显隐浮窗。</li>
+      </ol>
+    </section>
+  </div>`;
+}
 
 // ==================== UTILITIES ====================
 const esc = (value = '') =>
@@ -1784,9 +1939,15 @@ function closeCommandPalette() {
 // ==================== ROUTING & RENDERING ====================
 function setNavCurrent(section) {
   const activeKey =
-    section === 'augments' ? 'augments' : section === 'helper' ? 'helper' : 'heroes';
+    section === 'augments'
+      ? 'augments'
+      : section === 'helper'
+        ? 'helper'
+        : section === 'download'
+          ? 'download'
+          : 'heroes';
   for (const prefix of ['nav-', 'mnav-']) {
-    for (const key of ['heroes', 'helper', 'augments']) {
+    for (const key of ['heroes', 'helper', 'augments', 'download']) {
       const el = document.querySelector(`#${prefix}${key}`);
       if (!el) continue;
       if (key === activeKey) el.setAttribute('aria-current', 'page');
@@ -1807,6 +1968,8 @@ function paint() {
     main.innerHTML = showHero(id);
   } else if (section === 'helper') {
     main.innerHTML = showHelper();
+  } else if (section === 'download') {
+    main.innerHTML = showDownload();
   } else {
     main.innerHTML = showHeroes();
   }
