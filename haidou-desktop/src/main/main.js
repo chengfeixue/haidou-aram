@@ -848,7 +848,7 @@ app.whenReady().then(async () => {
 
   appUpdater = new AppUpdater({
     currentVersion: app.getVersion(),
-    getRepo: () => configStore.get().updateRepo || 'kaifa5ji/snow',
+    getRepo: () => configStore.get().updateRepo || 'chengfeixue/haidou-aram',
   });
 
   await startLocalWebServer();
