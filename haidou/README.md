@@ -27,11 +27,11 @@ python3 sync.py
 - 英雄×海克斯的数据源标注样本不足时，胜率与胜差暂不展示。登场率小于 0.01% 时保留「＜0.01%」提示。
 - 六格推荐以英雄的实战核心三件或海克斯联动装备为基础，用当期装备持有数据推荐鞋子与补位。展示的实战胜率对应已统计的核心三件或联动首件。
 
-部署到自己的阿里云服务器时，可将项目放在 `/var/www/haidou`，让 Nginx 读取 `/var/www/haidou/dist`。`sync.py` 需要对 `dist/data` 和项目根目录下的锁文件有写权限。网页每分钟检查一次本地数据状态，服务器的同步周期可用 cron 配置。这里以每 30 分钟检查一次为例。
+部署到自己的 Linux 服务器时，可将项目放在 `/var/www/haidou`，让 Nginx 读取 `/var/www/haidou/dist`。`sync.py` 需要对 `dist/data` 和项目根目录下的锁文件有写权限。网页每分钟检查一次本地数据状态，服务器的同步周期可用 cron 配置。这里以每 30 分钟检查一次为例。
 
 ```sh
 ./deploy/deploy.sh                                                # 本地推代码（目标在 deploy/deploy.env）
-ssh -i ~/.ssh/haidou_deploy root@<服务器IP> 'bash /var/www/haidou/deploy/setup-server.sh'
+ssh -i ~/.ssh/your_key.pem root@<服务器IP> 'bash /var/www/haidou/deploy/setup-server.sh'
 ```
 
 `deploy/` 里有一键同步脚本、nginx 配置和完整说明，见 [deploy/README.md](deploy/README.md)。
