@@ -27,14 +27,17 @@ win:
     - target: portable
       arch:
         - x64
-  artifactName: "Haidou-${version}-${arch}-${target}.${ext}"
 
 nsis:
+  artifactName: "Haidou-${version}-${arch}-Setup.${ext}"
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: 海斗图谱
+
+portable:
+  artifactName: "Haidou-${version}-${arch}-Portable.${ext}"
 
 mac:
   icon: assets/icon.png
