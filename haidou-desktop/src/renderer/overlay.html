@@ -453,13 +453,20 @@
       }
 
       function render() {
-        const hasAugOffers = Boolean(latestRec && latestRec.offers?.some((o) => !o.empty));
-        if (!hasAugOffers) {
-          if (latestChampSelect?.phase === 'ChampSelect' && latestChampSelect.items?.length) {
+        // Champ Select ALWAYS takes precedence so stale previous-match augment offers never appear in draft
+        if (latestChampSelect?.phase === 'ChampSelect') {
+          if (latestChampSelect.items?.length) {
             root.innerHTML = renderChampSelectDock();
             bindInteractiveHover();
-            return;
+          } else {
+            root.innerHTML = '';
+            setPassThrough(true);
           }
+          return;
+        }
+
+        const hasAugOffers = Boolean(latestRec && latestRec.offers?.some((o) => !o.empty));
+        if (!hasAugOffers) {
           root.innerHTML = '';
           setPassThrough(true);
           return;
@@ -584,6 +591,9 @@
         });
         window.haidouDesktop.onChampSelect?.((summary) => {
           latestChampSelect = summary || null;
+          if (latestChampSelect?.phase === 'ChampSelect') {
+            latestRec = null;
+          }
           render();
         });
         window.haidouDesktop.onRecommendation((payload) => {

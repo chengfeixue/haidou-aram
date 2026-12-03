@@ -423,7 +423,16 @@ function renderLiveView() {
   if (gameState?.phase === 'InProgress' || activeHero || recommendation) {
     const ownedCards = ownedAugments.map(catalogAugment).filter(Boolean);
     const hasOffers = Boolean(recommendation?.offers?.some((o) => !o.empty));
-    const build = recommendation?.recommendedBuild || [];
+    let build = recommendation?.recommendedBuild || [];
+    if (!build.length && activeHero && stats) {
+      const heroCoreBuilds = [...(stats.core_builds?.[activeHero.id] || [])]
+        .map((b) => ({ ...b, wr: b.wins / b.games }))
+        .sort((a, b) => b.wr - a.wr);
+      build = completeLoadout(stats, activeHero.id, heroCoreBuilds[0]?.items).map(({ id: iid, label }) => {
+        const meta = stats.item_metadata?.[iid];
+        return { id: iid, name: meta?.name || iid, icon: meta?.icon || '', label };
+      });
+    }
 
     const offersHtml = hasOffers
       ? `<div class="offers-grid">
@@ -1278,7 +1287,16 @@ async function loadData() {
   recommendation = boot.recommendation || null;
 
   api.onGameState((gs) => {
+    const prevPhase = gameState?.phase;
     gameState = gs;
+    if (gs.phase === 'ChampSelect' || (prevPhase === 'InProgress' && gs.phase !== 'InProgress')) {
+      lastOcr = null;
+      ui.manualHeroId = '';
+      if (gs.phase === 'ChampSelect') {
+        recommendation = null;
+        ownedAugments = [];
+      }
+    }
     if (gs.phase === 'ChampSelect' || gs.phase === 'InProgress') ui.view = 'live';
     paint();
   });
@@ -1286,12 +1304,14 @@ async function loadData() {
   api.onRecommendation((payload) => {
     recommendation = payload?.recommendation || null;
     ownedAugments = payload?.ownedAugments || ownedAugments;
-    if (recommendation?.offers?.some((o) => !o.empty)) ui.view = 'live';
+    if (gameState?.phase !== 'ChampSelect' && recommendation?.offers?.some((o) => !o.empty)) {
+      ui.view = 'live';
+    }
     paint();
   });
 
   api.onOcrStatus((st) => {
-    lastOcr = st;
+    lastOcr = st || null;
     paint();
   });
 
