@@ -105,7 +105,7 @@ let pagedList = null;
 let desktopRelease = {
   loaded: false,
   loading: false,
-  repo: 'kaifa5ji/snow',
+  repo: 'chengfeixue/haidou-aram',
   version: '2.1.0',
   publishedAt: '',
   setupUrl: '',
@@ -114,7 +114,7 @@ let desktopRelease = {
   portableUrl: '',
   portableName: '',
   portableSize: 0,
-  releaseUrl: 'https://github.com/kaifa5ji/snow/releases',
+  releaseUrl: 'https://github.com/chengfeixue/haidou-aram/releases',
   source: 'fallback',
 };
 
