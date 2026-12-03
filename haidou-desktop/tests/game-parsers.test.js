@@ -51,8 +51,45 @@ test('parses ARAM champ-select session with local hero and bench champions', () 
   };
   assert.deepEqual(parseChampSelectSession(session), {
     heroId: '11',
+    cardHeroIds: [],
     benchHeroIds: ['4', '81', '114'],
   });
+});
+
+test('parses initial 2-3 ARAM Champion Cards from subset/pickable endpoints and session card fields', () => {
+  const session = {
+    localPlayerCellId: 1,
+    allowSubsetChampionPicks: true,
+    benchEnabled: true,
+    myTeam: [{ cellId: 1, championId: 0, championPickIntent: 157 }],
+    benchChampions: [{ championId: 4 }],
+  };
+  assert.deepEqual(
+    parseChampSelectSession(session, { subsetChampionIds: [157, 11, 81] }),
+    {
+      heroId: '157',
+      cardHeroIds: ['157', '11', '81'],
+      benchHeroIds: ['4'],
+    },
+  );
+  // Fallback to pickableChampionIds when small subset pool (2-3 cards), ignores full 170+ roster
+  assert.deepEqual(
+    parseChampSelectSession(session, { pickableChampionIds: [238, 91] }),
+    {
+      heroId: '157',
+      cardHeroIds: ['238', '91'],
+      benchHeroIds: ['4'],
+    },
+  );
+  const fullRoster = Array.from({ length: 170 }, (_, i) => i + 1);
+  assert.deepEqual(
+    parseChampSelectSession(session, { pickableChampionIds: fullRoster }),
+    {
+      heroId: '157',
+      cardHeroIds: [],
+      benchHeroIds: ['4'],
+    },
+  );
 });
 
 test('resolves heroId from Live Client Data 2999 rawChampionName and Chinese display name', () => {
