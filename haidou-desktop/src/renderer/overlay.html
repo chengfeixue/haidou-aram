@@ -252,6 +252,118 @@
         gap: 4px;
         color: #d6e2f2;
       }
+
+      /* Champ Select Top Win-Rate Strip (ARAM 2-3 Champion Cards + Bench) */
+      .cs-dock {
+        position: fixed;
+        top: 14px;
+        left: 50%;
+        transform: translateX(-50%);
+        max-width: calc(100vw - 32px);
+        padding: 10px 14px;
+        border-radius: 14px;
+        background: rgba(7, 12, 24, 0.93);
+        border: 1px solid rgba(212, 178, 112, 0.55);
+        box-shadow: 0 14px 38px rgba(0, 0, 0, 0.78);
+        backdrop-filter: blur(12px);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .cs-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        font-size: 12px;
+      }
+      .cs-title {
+        font-weight: 700;
+        color: var(--gold-bright);
+      }
+      .cs-sub {
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .cs-row {
+        display: flex;
+        align-items: stretch;
+        gap: 8px;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+      }
+      .cs-card {
+        min-width: 168px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        background: rgba(15, 23, 41, 0.94);
+        border: 1px solid rgba(138, 172, 220, 0.24);
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .cs-card.is-best {
+        border: 1.5px solid var(--gold-bright);
+        background:
+          radial-gradient(ellipse 160px 60px at 50% 0%, rgba(212, 174, 96, 0.26), transparent 72%),
+          rgba(16, 24, 42, 0.98);
+      }
+      .cs-card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .cs-hero {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .cs-hero img {
+        width: 30px;
+        height: 30px;
+        border-radius: 7px;
+        border: 1px solid rgba(138, 172, 220, 0.35);
+        flex: none;
+      }
+      .cs-hero strong {
+        font-size: 13px;
+        display: block;
+      }
+      .cs-hero small {
+        font-size: 10.5px;
+        color: var(--muted);
+      }
+      .cs-wr {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        font-variant-numeric: tabular-nums;
+      }
+      .cs-wr b {
+        font-size: 16px;
+        font-weight: 800;
+      }
+      .cs-tier {
+        display: inline-grid;
+        place-items: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 5px;
+        font-size: 11px;
+        font-weight: 800;
+      }
+      .cs-tier-s { background: rgba(200, 155, 60, 0.3); border: 1px solid rgba(244, 220, 156, 0.7); color: #ffe59e; }
+      .cs-tier-a { background: rgba(10, 200, 185, 0.2); border: 1px solid rgba(10, 200, 185, 0.6); color: #6ef6ea; }
+      .cs-tier-b { background: rgba(68, 112, 172, 0.24); border: 1px solid rgba(108, 154, 214, 0.5); color: #a8cdf8; }
+      .cs-tier-c { background: rgba(84, 98, 122, 0.24); border: 1px solid rgba(127, 147, 176, 0.4); color: #b2bfd4; }
+      .cs-aug {
+        font-size: 10.5px;
+        color: var(--cyan-bright);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
     </style>
   </head>
   <body>
@@ -259,6 +371,7 @@
     <script>
       const root = document.getElementById('root');
       let latestRec = null;
+      let latestChampSelect = null;
       let latestConfig = null;
       let latestOwned = [];
       let hoverDepth = 0;
@@ -286,8 +399,67 @@
         }
       }
 
+      function renderChampSelectDock() {
+        const cards = latestChampSelect?.cards || [];
+        const bench = latestChampSelect?.bench || [];
+        const displayList = cards.length ? [...cards, ...bench].slice(0, 6) : (latestChampSelect?.items || []).slice(0, 6);
+        if (!displayList.length) return '';
+
+        const bestId = (cards.length ? cards[0] : displayList[0])?.id;
+        const label = cards.length
+          ? `首次选人英雄卡牌 (${cards.length}选1)${bench.length ? ` + 备选池 ${bench.length} 位` : ''}`
+          : `选人备选池胜率对比 (${displayList.length} 位)`;
+
+        return `<div class="cs-dock interactive">
+          <div class="cs-head">
+            <span class="cs-title">★ ${esc(label)} · 按国服胜率排序</span>
+            <span class="cs-sub">按 Alt+X 隐藏浮条</span>
+          </div>
+          <div class="cs-row">
+            ${displayList
+              .map((h) => {
+                const isBest = h.id === bestId;
+                const srcTag =
+                  h.source === 'card'
+                    ? isBest
+                      ? '<span class="badge badge-best">★ 推荐首选</span>'
+                      : '<span class="badge badge-second">候选卡牌</span>'
+                    : h.source === 'current'
+                      ? '<span class="badge badge-normal">当前英雄</span>'
+                      : '<span class="badge badge-normal">备选池</span>';
+                const topAug = h.topAugs?.[0];
+                return `<article class="cs-card${isBest ? ' is-best' : ''}">
+                  <div class="cs-card-top">
+                    ${srcTag}
+                    <span class="cs-tier cs-tier-${String(h.tier || 'b').toLowerCase()}">${esc(h.tier || '')}</span>
+                  </div>
+                  <div class="cs-hero">
+                    ${h.icon ? `<img src="${esc(h.icon)}" alt="">` : ''}
+                    <div>
+                      <strong>${esc(h.name)}</strong>
+                      <small>全榜 #${h.winRank}</small>
+                    </div>
+                  </div>
+                  <div class="cs-wr">
+                    <b class="${(h.winRate ?? 0) >= 0.5 ? 'num-win' : 'num-loss'}">${pct(h.winRate)}</b>
+                    <span class="cs-sub">登场 ${pct(h.appearance)}</span>
+                  </div>
+                  ${topAug ? `<div class="cs-aug">最强海克斯：${esc(topAug.name)} ${pct(topAug.winRate)}</div>` : ''}
+                </article>`;
+              })
+              .join('')}
+          </div>
+        </div>`;
+      }
+
       function render() {
-        if (!latestRec || !latestRec.offers?.some((o) => !o.empty)) {
+        const hasAugOffers = Boolean(latestRec && latestRec.offers?.some((o) => !o.empty));
+        if (!hasAugOffers) {
+          if (latestChampSelect?.phase === 'ChampSelect' && latestChampSelect.items?.length) {
+            root.innerHTML = renderChampSelectDock();
+            bindInteractiveHover();
+            return;
+          }
           root.innerHTML = '';
           setPassThrough(true);
           return;
@@ -403,10 +575,15 @@
         latestConfig = boot.config;
         latestOwned = boot.ownedAugments || [];
         latestRec = boot.recommendation || null;
+        latestChampSelect = boot.champSelectSummary || null;
         render();
 
         window.haidouDesktop.onConfigUpdated((cfg) => {
           latestConfig = cfg;
+          render();
+        });
+        window.haidouDesktop.onChampSelect?.((summary) => {
+          latestChampSelect = summary || null;
           render();
         });
         window.haidouDesktop.onRecommendation((payload) => {

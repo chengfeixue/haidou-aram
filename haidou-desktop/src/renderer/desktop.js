@@ -68,6 +68,9 @@ const ui = {
   selectedArchetype: SYNERGY_ARCHETYPES[0].id,
   // Manual hero selection inside Live Assistant
   manualHeroId: '',
+  // Quick 2-3 hero win-rate compare during Champ Select
+  compareQuery: '',
+  compareHeroIds: [],
 };
 
 const esc = (s = '') =>
@@ -196,8 +199,16 @@ function paintSidebar() {
     sub = config?.autoScan ? '海克斯自动识别运行中 · F8 可立即重扫' : '手动模式 · 刷海克斯时按 F8 识别';
   } else if (gameState?.phase === 'ChampSelect') {
     cls += ' is-select';
-    title = `选人阶段 · 备选池 ${gameState.benchHeroIds?.length || 0} 位`;
-    sub = activeHero ? `当前选择：${activeHero.name}` : '已自动读取备选池强度对比';
+    const cardCount = gameState.cardHeroIds?.length || 0;
+    const benchCount = gameState.benchHeroIds?.length || 0;
+    title = cardCount
+      ? `选人阶段 · 卡牌 ${cardCount} 选 1`
+      : `选人阶段 · 备选池 ${benchCount} 位`;
+    sub = activeHero
+      ? `当前选择：${activeHero.name}${benchCount ? ` · 备选 ${benchCount} 位` : ''}`
+      : cardCount
+        ? '已读取首次候选英雄卡牌胜率对比'
+        : '已自动读取备选池强度对比';
   } else if (gameState?.connected) {
     title = `已连接 LOL (${gameState.phase})`;
     sub = '进入大乱斗选人或对局后将自动切换';
@@ -237,67 +248,174 @@ function renderLiveView() {
       </div>`
     : '';
 
-  // CASE A: Champion Select with Bench Pool
+  // CASE A: Champion Select (Initial 2-3 Champion Cards + Shared Bench Pool)
   if (gameState?.phase === 'ChampSelect') {
-    const poolIds = [...new Set([gameState.heroId, ...(gameState.benchHeroIds || [])].filter(Boolean))];
-    const poolHeroes = poolIds
+    const renderDraftCard = (h, { isBest, badgeHtml }) => {
+      const topAugs = Object.entries(stats?.hero_augments?.[h.id] || {})
+        .filter(([, r]) => !r.low_sample && Number.isFinite(r.win_rate))
+        .map(([aid, r]) => ({ aid, wr: r.win_rate, c: catalogAugment(aid) }))
+        .filter((x) => x.c)
+        .sort((a, b) => b.wr - a.wr)
+        .slice(0, 3);
+      return `<article class="offer-card${isBest ? ' is-best' : ''}">
+        <div class="offer-card-top">
+          ${badgeHtml}
+          ${tierTag(h.tier)}
+        </div>
+        <div class="offer-head">
+          <img src="${esc(h.icon)}" alt="">
+          <div>
+            <strong style="font-size:15.5px">${esc(h.name)}</strong>
+            <div class="muted" style="font-size:11.5px;margin-top:2px">${esc(h.title)} · 全榜 #${h.winRank}</div>
+          </div>
+        </div>
+        <div class="metrics-3" style="grid-template-columns:repeat(2,1fr)">
+          <div><small>国服胜率</small><strong class="${(h.win_rate ?? 0) >= 0.5 ? 'num-win' : 'num-loss'}">${pct(h.win_rate)}</strong></div>
+          <div><small>登场率</small><strong>${pct(h.appearance)}</strong></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:5px">
+          <small class="muted">最强海克斯预览</small>
+          ${
+            topAugs.length
+              ? topAugs
+                  .map(
+                    ({ wr, c }) => `<div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;padding:4px 7px;border-radius:6px;background:rgba(7,11,20,0.62)">
+                      <span>${esc(c.name)}</span><strong class="num-win">${pct(wr)}</strong>
+                    </div>`,
+                  )
+                  .join('')
+              : '<span class="muted" style="font-size:11.5px">暂无海克斯样本</span>'
+          }
+        </div>
+        <button class="btn btn-sm offer-lock-btn ${isBest ? 'btn-gold' : 'btn-ghost'}" data-act="inspect-hero" data-id="${h.id}">看完整出装与海克斯</button>
+      </article>`;
+    };
+
+    const cardIdSet = new Set((gameState.cardHeroIds || []).map(String).filter(Boolean));
+    const cardHeroes = [...cardIdSet]
       .map((id) => heroMap.get(id))
       .filter(Boolean)
       .sort((a, b) => b.win_rate - a.win_rate);
-    const bestId = poolHeroes[0]?.id;
+    const bestCardId = cardHeroes[0]?.id;
+
+    const benchIds = [...new Set([gameState.heroId, ...(gameState.benchHeroIds || [])].map(String).filter((id) => id && !cardIdSet.has(id)))];
+    const benchHeroes = benchIds
+      .map((id) => heroMap.get(id))
+      .filter(Boolean)
+      .sort((a, b) => b.win_rate - a.win_rate);
+    const bestBenchId = benchHeroes[0]?.id;
+
+    // Quick manual compare (if user wants to instantly compare 2-3 heroes by name/pinyin)
+    const compareHeroes = ui.compareHeroIds
+      .map((id) => heroMap.get(id))
+      .filter(Boolean)
+      .sort((a, b) => b.win_rate - a.win_rate);
+    const bestCompareId = compareHeroes[0]?.id;
+    const compareSuggestions = ui.compareQuery.trim()
+      ? getRankedHeroes()
+          .filter((h) => !ui.compareHeroIds.includes(h.id) && matchHero(ui.compareQuery, h) > 0)
+          .sort((a, b) => matchHero(ui.compareQuery, b) - matchHero(ui.compareQuery, a) || a.winRank - b.winRank)
+          .slice(0, 6)
+      : [];
+
+    const cardsSectionHtml = cardHeroes.length
+      ? `<div class="card card-gold">
+          <div class="match-header">
+            <div>
+              <h1 class="onboarding-title">首次选人英雄卡牌（${cardHeroes.length} 选 1）· 胜率推荐</h1>
+              <p class="onboarding-sub">已通过只读 LCU 接口捕获你本局发到的 ${cardHeroes.length} 张候选英雄卡牌，按国服胜率与梯队排序（屏幕顶部透明浮条已同步显示）</p>
+            </div>
+            <div class="cta-row">
+              <button class="btn btn-cyan btn-sm" data-act="toggle-overlay">${ICONS.overlay}<span>显隐顶部浮条 (Alt+X)</span></button>
+              ${isSim ? '<button class="btn btn-gold btn-sm" data-sim="in-game">下一步：模拟进入对局 →</button>' : ''}
+            </div>
+          </div>
+          <div class="offers-grid" style="grid-template-columns:repeat(${Math.min(3, Math.max(2, cardHeroes.length))},minmax(0,1fr))">
+            ${cardHeroes
+              .map((h) => {
+                const isBest = h.id === bestCardId;
+                const badgeHtml = isBest
+                  ? '<span class="verdict-tag verdict-best">★ 推荐首选</span>'
+                  : h.id === gameState.heroId
+                    ? '<span class="verdict-tag verdict-second">当前选中</span>'
+                    : '<span class="verdict-tag verdict-normal">候选卡牌</span>';
+                return renderDraftCard(h, { isBest, badgeHtml });
+              })
+              .join('')}
+          </div>
+        </div>`
+      : '';
+
+    const benchSectionHtml = benchHeroes.length
+      ? `<div class="card${cardHeroes.length ? '' : ' card-gold'}">
+          <div class="match-header">
+            <div>
+              <h2 style="font-size:${cardHeroes.length ? '16px' : '19px'};color:${cardHeroes.length ? 'var(--text)' : 'var(--gold-bright)'}">
+                ${cardHeroes.length ? `当前英雄与公共备选池 (${benchHeroes.length} 位)` : `大乱斗选人备选池 · 自动推荐拿取 (${benchHeroes.length} 位)`}
+              </h2>
+              <p class="muted" style="font-size:12.5px;margin-top:3px">按国服胜率与梯队实时排序，点击即可查看完整出装与海克斯</p>
+            </div>
+            ${!cardHeroes.length && isSim ? '<button class="btn btn-gold btn-sm" data-sim="in-game">下一步：模拟进入对局 →</button>' : ''}
+          </div>
+          <div class="bench-grid">
+            ${benchHeroes
+              .map((h) => {
+                const isBest = !cardHeroes.length && h.id === bestBenchId;
+                const badgeHtml = isBest
+                  ? '<span class="verdict-tag verdict-best">★ 推荐拿取</span>'
+                  : h.id === gameState.heroId
+                    ? '<span class="verdict-tag verdict-second">当前已选</span>'
+                    : '<span class="verdict-tag verdict-normal">公共备选池</span>';
+                return renderDraftCard(h, { isBest, badgeHtml });
+              })
+              .join('')}
+          </div>
+        </div>`
+      : '';
+
+    const quickCompareHtml = `<div class="card">
+      <div class="match-header">
+        <div>
+          <h3 style="font-size:14.5px">快速手动对比 2~3 位英雄胜率</h3>
+          <p class="muted" style="font-size:12px;margin-top:2px">若客户端卡牌尚未同步或想随时对比任意候选英雄，输入拼音首字母（如 ys / vn / js）点击即可并排对比</p>
+        </div>
+        ${compareHeroes.length ? '<button class="btn btn-ghost btn-sm" data-act="clear-compare">清空对比</button>' : ''}
+      </div>
+      <input class="input" type="search" data-input="compareQuery" value="${esc(ui.compareQuery)}" placeholder="输入英雄名或拼音首字母（如：亚索 / ys / 杰斯 / js）添加对比…">
+      ${
+        compareSuggestions.length
+          ? `<div class="pill-row">
+              ${compareSuggestions
+                .map(
+                  (h) => `<button class="pill" data-act="add-compare" data-id="${h.id}">+ ${esc(h.name)} (${pct(h.win_rate)} · ${h.tier})</button>`,
+                )
+                .join('')}
+            </div>`
+          : ''
+      }
+      ${
+        compareHeroes.length
+          ? `<div class="offers-grid" style="grid-template-columns:repeat(${Math.min(3, Math.max(2, compareHeroes.length))},minmax(0,1fr))">
+              ${compareHeroes
+                .map((h) => {
+                  const isBest = h.id === bestCompareId;
+                  const badgeHtml = isBest
+                    ? '<span class="verdict-tag verdict-best">★ 对比胜率最高</span>'
+                    : `<span class="verdict-tag verdict-normal">对比英雄</span>`;
+                  return renderDraftCard(h, { isBest, badgeHtml });
+                })
+                .join('')}
+            </div>`
+          : ''
+      }
+    </div>`;
 
     return `<div class="scroll-view">
       ${tourBar}
-      <div class="card card-gold">
-        <div class="match-header">
-          <div>
-            <h1 class="onboarding-title">大乱斗选人备选池 · 自动推荐拿取</h1>
-            <p class="onboarding-sub">已通过只读 LCU 接口自动获取你当前和备选池的 ${poolHeroes.length} 位英雄，按国服胜率与梯队排序</p>
-          </div>
-          ${isSim ? '<button class="btn btn-gold" data-sim="in-game">下一步：模拟进入对局 →</button>' : ''}
-        </div>
-        <div class="bench-grid">
-          ${poolHeroes
-            .map((h) => {
-              const isBest = h.id === bestId;
-              const topAugs = Object.entries(stats?.hero_augments?.[h.id] || {})
-                .filter(([, r]) => !r.low_sample && Number.isFinite(r.win_rate))
-                .map(([aid, r]) => ({ aid, wr: r.win_rate, c: catalogAugment(aid) }))
-                .filter((x) => x.c)
-                .sort((a, b) => b.wr - a.wr)
-                .slice(0, 3);
-              return `<article class="offer-card${isBest ? ' is-best' : ''}">
-                <div style="display:flex;justify-content:space-between;align-items:center">
-                  ${isBest ? '<span class="verdict-tag verdict-best">★ 推荐拿取</span>' : `<span class="muted" style="font-size:11px">全榜 #${h.winRank}</span>`}
-                  ${tierTag(h.tier)}
-                </div>
-                <div class="offer-head">
-                  <img src="${esc(h.icon)}" alt="">
-                  <div>
-                    <strong style="font-size:15px">${esc(h.name)}</strong>
-                    <div class="muted" style="font-size:11.5px">${esc(h.title)}</div>
-                  </div>
-                </div>
-                <div class="metrics-3" style="grid-template-columns:repeat(2,1fr)">
-                  <div><small>国服胜率</small><strong class="num-win">${pct(h.win_rate)}</strong></div>
-                  <div><small>登场率</small><strong>${pct(h.appearance)}</strong></div>
-                </div>
-                <div style="display:flex;flex-direction:column;gap:5px">
-                  <small class="muted">最强海克斯预览</small>
-                  ${topAugs
-                    .map(
-                      ({ wr, c }) => `<div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;padding:4px 7px;border-radius:6px;background:rgba(7,11,20,0.6)">
-                        <span>${esc(c.name)}</span><strong class="num-win">${pct(wr)}</strong>
-                      </div>`,
-                    )
-                    .join('')}
-                </div>
-                <button class="btn btn-sm ${isBest ? 'btn-gold' : 'btn-ghost'}" data-act="inspect-hero" data-id="${h.id}">看完整出装与海克斯</button>
-              </article>`;
-            })
-            .join('')}
-        </div>
-      </div>
+      ${cardsSectionHtml}
+      ${benchSectionHtml}
+      ${!cardHeroes.length && !benchHeroes.length ? '<div class="card card-gold"><h2 style="font-size:18px;color:var(--gold-bright)">正在读取选人英雄卡牌…</h2><p class="onboarding-sub">已进入英雄选择阶段，正在等待 LCU 返回你的候选卡牌或备选池；你也可以直接在下方输入 2~3 位英雄拼音首字母秒查胜率。</p></div>' : ''}
+      ${quickCompareHtml}
     </div>`;
   }
 
@@ -1080,6 +1198,18 @@ workspace.addEventListener('click', async (e) => {
   if (act === 'inspect-hero') {
     ui.selectedHeroId = id;
     ui.view = 'heroes';
+    return paint();
+  }
+  if (act === 'add-compare') {
+    if (id && !ui.compareHeroIds.includes(id) && ui.compareHeroIds.length < 4) {
+      ui.compareHeroIds.push(id);
+    }
+    ui.compareQuery = '';
+    return paint();
+  }
+  if (act === 'clear-compare') {
+    ui.compareHeroIds = [];
+    ui.compareQuery = '';
     return paint();
   }
   if (act === 'select-hero') { ui.selectedHeroId = id; return paint(); }
