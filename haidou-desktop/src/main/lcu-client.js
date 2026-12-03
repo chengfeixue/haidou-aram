@@ -73,11 +73,28 @@ async function discoverFromLockfiles(customLolDir = '') {
   return null;
 }
 
-function parseChampSelectSession(session) {
+function extractChampionIds(list) {
+  if (!Array.isArray(list)) return [];
+  const ids = [];
+  for (const item of list) {
+    const raw =
+      typeof item === 'object' && item !== null
+        ? item.championId ?? item.champion_id ?? item.id
+        : item;
+    const num = Number(raw);
+    if (Number.isFinite(num) && num > 0) ids.push(String(num));
+  }
+  return ids;
+}
+
+function parseChampSelectSession(session, extra = {}) {
   if (!session || !Array.isArray(session.myTeam)) return null;
   const localCellId = session.localPlayerCellId;
   const me = session.myTeam.find((member) => member.cellId === localCellId);
   let heroId = me?.championId ? String(me.championId) : '';
+  if ((!heroId || heroId === '0') && me?.championPickIntent && Number(me.championPickIntent) > 0) {
+    heroId = String(me.championPickIntent);
+  }
 
   if ((!heroId || heroId === '0') && Array.isArray(session.actions)) {
     for (const group of session.actions) {
@@ -93,15 +110,46 @@ function parseChampSelectSession(session) {
   }
   if (heroId === '0') heroId = '';
 
-  const benchHeroIds = Array.isArray(session.benchChampions)
-    ? session.benchChampions
-        .map((b) => String(b.championId || ''))
-        .filter((id) => id && id !== '0')
-    : [];
+  // Shared team bench (support both benchChampions objects and benchChampionIds numbers)
+  const benchHeroIds = [
+    ...extractChampionIds(session.benchChampions),
+    ...extractChampionIds(session.benchChampionIds),
+  ];
+
+  // Initial ARAM / Mayhem 2-3 Champion Cards from subset/pickable endpoints & session card fields
+  const cardCandidates = [];
+  if (Array.isArray(extra.subsetChampionIds) && extra.subsetChampionIds.length > 0 && extra.subsetChampionIds.length <= 16) {
+    cardCandidates.push(...extractChampionIds(extra.subsetChampionIds));
+  }
+  if (
+    cardCandidates.length === 0 &&
+    Array.isArray(extra.pickableChampionIds) &&
+    extra.pickableChampionIds.length >= 2 &&
+    extra.pickableChampionIds.length <= 12
+  ) {
+    cardCandidates.push(...extractChampionIds(extra.pickableChampionIds));
+  }
+
+  // Also inspect explicit or future Riot card/choice arrays on session or local player object
+  const cardContainers = [session, me, session.mySelection].filter(
+    (obj) => obj && typeof obj === 'object',
+  );
+  for (const container of cardContainers) {
+    for (const [key, val] of Object.entries(container)) {
+      if (!Array.isArray(val) || val.length === 0 || val.length > 12) continue;
+      if (/card|subset|candidate|choice|offer|pickoption/i.test(key)) {
+        cardCandidates.push(...extractChampionIds(val));
+      }
+    }
+  }
+
+  const uniqueCardIds = [...new Set(cardCandidates)];
+  const uniqueBenchIds = [...new Set(benchHeroIds)];
 
   return {
     heroId,
-    benchHeroIds: [...new Set(benchHeroIds)],
+    cardHeroIds: uniqueCardIds,
+    benchHeroIds: uniqueBenchIds,
   };
 }
 
@@ -232,14 +280,23 @@ class LcuClient {
         connected: true,
         phase: typeof phase === 'string' ? phase : 'None',
         heroId: '',
+        cardHeroIds: [],
         benchHeroIds: [],
       };
       if (result.phase === 'ChampSelect') {
         try {
-          const session = await lcuGet(this.creds, '/lol-champ-select/v1/session');
-          const parsed = parseChampSelectSession(session);
+          const [session, subsetChampionIds, pickableChampionIds] = await Promise.all([
+            lcuGet(this.creds, '/lol-champ-select/v1/session'),
+            lcuGet(this.creds, '/lol-lobby-team-builder/champ-select/v1/subset-champion-list').catch(() => null),
+            lcuGet(this.creds, '/lol-champ-select/v1/pickable-champion-ids').catch(() => null),
+          ]);
+          const parsed = parseChampSelectSession(session, {
+            subsetChampionIds,
+            pickableChampionIds,
+          });
           if (parsed) {
             result.heroId = parsed.heroId;
+            result.cardHeroIds = parsed.cardHeroIds;
             result.benchHeroIds = parsed.benchHeroIds;
           }
         } catch {

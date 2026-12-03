@@ -19,16 +19,19 @@ class GameWatcher extends EventEmitter {
       connected: false,
       phase: 'None',
       heroId: '',
+      cardHeroIds: [],
       benchHeroIds: [],
       gameMode: '',
       gameTime: 0,
       items: [],
     };
+    this.baseIntervalMs = 2500;
   }
 
   getState() {
     return {
       ...this.state,
+      cardHeroIds: [...this.state.cardHeroIds],
       benchHeroIds: [...this.state.benchHeroIds],
       items: [...this.state.items],
     };
@@ -42,6 +45,7 @@ class GameWatcher extends EventEmitter {
         connected: false,
         phase: 'None',
         heroId: '',
+        cardHeroIds: [],
         benchHeroIds: [],
         gameMode: '',
         gameTime: 0,
@@ -54,6 +58,9 @@ class GameWatcher extends EventEmitter {
       connected: true,
       phase: simState.phase || 'InProgress',
       heroId: String(simState.heroId || ''),
+      cardHeroIds: Array.isArray(simState.cardHeroIds)
+        ? simState.cardHeroIds.map(String)
+        : [],
       benchHeroIds: Array.isArray(simState.benchHeroIds)
         ? simState.benchHeroIds.map(String)
         : [],
@@ -79,6 +86,7 @@ class GameWatcher extends EventEmitter {
       prev.phase !== next.phase ||
       prev.heroId !== next.heroId ||
       prev.gameMode !== next.gameMode ||
+      JSON.stringify(prev.cardHeroIds) !== JSON.stringify(next.cardHeroIds) ||
       JSON.stringify(prev.benchHeroIds) !== JSON.stringify(next.benchHeroIds);
 
     this.state = next;
@@ -100,6 +108,7 @@ class GameWatcher extends EventEmitter {
           connected: true,
           phase: 'InProgress',
           heroId: liveRes.heroId || this.state.heroId,
+          cardHeroIds: [],
           benchHeroIds: [],
           gameMode: liveRes.gameMode || 'KIWI',
           gameTime: liveRes.gameTime || 0,
@@ -108,7 +117,7 @@ class GameWatcher extends EventEmitter {
         return;
       }
 
-      // 2. Otherwise check LCU (lobby / champ select / bench)
+      // 2. Otherwise check LCU (lobby / champ select / champion cards / bench)
       const lcuRes = await this.lcu.poll();
       if (lcuRes.connected) {
         this._applyState({
@@ -116,6 +125,7 @@ class GameWatcher extends EventEmitter {
           connected: true,
           phase: lcuRes.phase,
           heroId: lcuRes.heroId || (lcuRes.phase === 'InProgress' ? this.state.heroId : ''),
+          cardHeroIds: lcuRes.cardHeroIds || [],
           benchHeroIds: lcuRes.benchHeroIds || [],
           gameMode: '',
           gameTime: 0,
@@ -130,6 +140,7 @@ class GameWatcher extends EventEmitter {
         connected: false,
         phase: 'None',
         heroId: '',
+        cardHeroIds: [],
         benchHeroIds: [],
         gameMode: '',
         gameTime: 0,
@@ -137,19 +148,30 @@ class GameWatcher extends EventEmitter {
       });
     } finally {
       this.polling = false;
+      this._scheduleNext();
     }
   }
 
-  start(intervalMs = 1500) {
-    if (this.timer) clearInterval(this.timer);
-    this._tick().catch(() => {});
-    this.timer = setInterval(() => {
+  _scheduleNext() {
+    if (!this._running) return;
+    if (this.timer) clearTimeout(this.timer);
+    // Poll faster (900ms) during ChampSelect so initial 2-3 Champion Cards show immediately
+    const delay = this.state.phase === 'ChampSelect' ? 900 : this.baseIntervalMs;
+    this.timer = setTimeout(() => {
       this._tick().catch(() => {});
-    }, intervalMs);
+    }, delay);
+  }
+
+  start(intervalMs = 1500) {
+    this.baseIntervalMs = intervalMs;
+    this._running = true;
+    if (this.timer) clearTimeout(this.timer);
+    this._tick().catch(() => {});
   }
 
   stop() {
-    if (this.timer) clearInterval(this.timer);
+    this._running = false;
+    if (this.timer) clearTimeout(this.timer);
     this.timer = null;
   }
 }

@@ -86,6 +86,95 @@ function getEffectiveHeroId() {
   return gs?.heroId || manualHeroId || '';
 }
 
+function buildChampSelectSummary(gs = gameWatcher?.getState()) {
+  if (!gs || gs.phase !== 'ChampSelect') {
+    return { phase: gs?.phase || 'None', cards: [], bench: [], items: [] };
+  }
+  const data = dataService?.getData();
+  const heroes = data?.stats?.heroes || {};
+  const heroAugments = data?.stats?.hero_augments || {};
+  const catalogAugments = data?.catalog?.augments || {};
+  const allRanked = Object.entries(heroes)
+    .map(([id, row]) => ({ id: String(id), ...row }))
+    .sort((a, b) => (b.win_rate ?? 0) - (a.win_rate ?? 0));
+  const total = allRanked.length || 1;
+  const rankMap = new Map(
+    allRanked.map((h, i) => {
+      const rank = i + 1;
+      const tier =
+        rank <= Math.ceil(total * 0.1)
+          ? 'S'
+          : rank <= Math.ceil(total * 0.3)
+            ? 'A'
+            : rank <= Math.ceil(total * 0.65)
+              ? 'B'
+              : 'C';
+      return [h.id, { ...h, winRank: rank, tier }];
+    }),
+  );
+
+  const enrich = (id, source) => {
+    const h = rankMap.get(String(id));
+    if (!h) return null;
+    const topAugs = Object.entries(heroAugments[h.id] || {})
+      .filter(([, r]) => !r.low_sample && Number.isFinite(r.win_rate))
+      .map(([aid, r]) => {
+        const rec = catalogAugments[String(aid)];
+        const mode = rec?.modes?.KIWI ?? rec?.modes?.KIWI_JADE;
+        return {
+          id: String(aid),
+          name: mode?.name || data?.stats?.augments?.[String(aid)]?.name || String(aid),
+          winRate: r.win_rate,
+        };
+      })
+      .sort((a, b) => b.winRate - a.winRate)
+      .slice(0, 2);
+
+    return {
+      id: h.id,
+      name: h.name,
+      title: h.title || '',
+      icon: h.icon || '',
+      winRate: h.win_rate,
+      appearance: h.appearance,
+      tier: h.tier,
+      winRank: h.winRank,
+      source, // 'card' | 'current' | 'bench'
+      topAugs,
+    };
+  };
+
+  const cardSet = new Set((gs.cardHeroIds || []).map(String).filter(Boolean));
+  const cards = [...cardSet]
+    .map((id) => enrich(id, 'card'))
+    .filter(Boolean)
+    .sort((a, b) => (b.winRate ?? 0) - (a.winRate ?? 0));
+
+  const seen = new Set(cardSet);
+  const benchList = [];
+  if (gs.heroId && !seen.has(String(gs.heroId))) {
+    seen.add(String(gs.heroId));
+    const cur = enrich(gs.heroId, 'current');
+    if (cur) benchList.push(cur);
+  }
+  for (const bid of gs.benchHeroIds || []) {
+    const sid = String(bid);
+    if (!sid || seen.has(sid)) continue;
+    seen.add(sid);
+    const b = enrich(sid, 'bench');
+    if (b) benchList.push(b);
+  }
+  benchList.sort((a, b) => (b.winRate ?? 0) - (a.winRate ?? 0));
+
+  const items = [...cards, ...benchList].sort((a, b) => (b.winRate ?? 0) - (a.winRate ?? 0));
+  return {
+    phase: 'ChampSelect',
+    cards,
+    bench: benchList,
+    items,
+  };
+}
+
 function recomputeAndBroadcast(elapsedMs = 0) {
   const data = dataService.getData();
   const heroId = getEffectiveHeroId();
@@ -494,6 +583,7 @@ function wireIpc() {
       ocrHealth,
       ownedAugments: [...ownedAugments],
       recommendation: lastRecommendation,
+      champSelectSummary: buildChampSelectSummary(gameWatcher.getState()),
       displays: screen.getAllDisplays().map((d, idx) => ({
         id: String(d.id),
         label: `显示器 ${idx + 1} (${d.size.width}×${d.size.height})`,
@@ -627,9 +717,9 @@ function wireIpc() {
       const state = gameWatcher.setSimulator({
         phase: 'ChampSelect',
         heroId: payload?.heroId || '11',
-        benchHeroIds: payload?.benchHeroIds || ['157', '4', '114', '81'],
+        cardHeroIds: payload?.cardHeroIds || ['157', '11', '81'],
+        benchHeroIds: payload?.benchHeroIds || ['4', '114'],
       });
-      hideOverlay();
       return state;
     }
     if (action === 'in-game') {
@@ -732,7 +822,17 @@ app.whenReady().then(async () => {
 
   gameWatcher.on('state-changed', (gs) => {
     broadcast('haidou:game-state', gs);
-    if (gs.phase !== 'InProgress') hideOverlay();
+    const champSelectSummary = buildChampSelectSummary(gs);
+    broadcast('haidou:champ-select', champSelectSummary);
+    if (gs.phase === 'ChampSelect') {
+      if (configStore.get().overlayEnabled && champSelectSummary.items.length > 0) {
+        showOverlay();
+      } else {
+        hideOverlay();
+      }
+    } else if (gs.phase !== 'InProgress') {
+      hideOverlay();
+    }
     recomputeAndBroadcast(0);
   });
 
