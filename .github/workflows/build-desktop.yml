@@ -1,10 +1,13 @@
-name: Build Haidou Desktop (Windows & macOS)
+name: Build Haidou Desktop (Windows)
 
 on:
   workflow_dispatch:
   push:
     tags:
       - 'v*'
+
+permissions:
+  contents: write
 
 jobs:
   build-windows:
@@ -35,3 +38,10 @@ jobs:
         with:
           name: haidou-desktop-windows
           path: haidou-desktop/release/*.exe
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: haidou-desktop/release/*.exe
+          generate_release_notes: true
