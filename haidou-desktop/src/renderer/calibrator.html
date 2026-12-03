@@ -169,11 +169,13 @@
     <header class="win-tb">海斗图谱 · 海克斯识别区域校准器</header>
     <div class="bar">
       <div>
-        <strong style="color:var(--gold-bright)">海克斯三选一标题区校准器</strong>
-        <span style="margin-left:10px;font-size:12px;color:var(--muted)">拖动/缩放 3 个青色框对准三张海克斯卡片的中文名称区域</span>
+        <strong style="color:var(--gold-bright)">海克斯标题区校准器（支持 3 卡 / 4 卡）</strong>
+        <span style="margin-left:10px;font-size:12px;color:var(--muted)">拖动/缩放青色框对准海克斯卡片中文名称区域</span>
       </div>
       <div class="btn-group">
-        <button id="btn-sample">加载仿真海克斯底图</button>
+        <button id="btn-mode-3" class="btn-cyan">3 卡标准模式</button>
+        <button id="btn-mode-4">4 卡城邦模式</button>
+        <button id="btn-sample">加载仿真底图</button>
         <button id="btn-capture">截取当前屏幕</button>
         <button id="btn-import">导入游戏截图</button>
         <button id="btn-test" class="btn-cyan">立即跑本地 OCR 测试</button>
@@ -202,16 +204,27 @@
       const ocrResults = document.getElementById('ocr-results');
       const toast = document.getElementById('toast');
 
-      let rois = [];
+      let rois3 = [];
+      let rois4 = [];
+      let mode = 3; // 3 | 4
       let currentDataUrl = '';
       let dragState = null;
+
+      function activeRois() {
+        return mode === 4 ? rois4 : rois3;
+      }
+
+      function updateModeButtons() {
+        document.getElementById('btn-mode-3').className = mode === 3 ? 'btn-cyan' : '';
+        document.getElementById('btn-mode-4').className = mode === 4 ? 'btn-cyan' : '';
+      }
 
       function setToast(msg) {
         toast.textContent = msg;
       }
 
-      // Draw a realistic 16:9 ARAM Mayhem 3-card augment choice image on an offscreen canvas
-      function makeSampleDataUrl() {
+      // Draw a realistic 16:9 ARAM Mayhem 3-card or 4-card augment choice image on an offscreen canvas
+      function makeSampleDataUrl(count = mode) {
         const c = document.createElement('canvas');
         c.width = 1600;
         c.height = 900;
@@ -219,7 +232,6 @@
         ctx.fillStyle = '#09111f';
         ctx.fillRect(0, 0, c.width, c.height);
 
-        // Background arena tint
         const grad = ctx.createRadialGradient(800, 420, 60, 800, 420, 760);
         grad.addColorStop(0, '#142744');
         grad.addColorStop(1, '#060a14');
@@ -229,39 +241,48 @@
         ctx.fillStyle = '#f0d590';
         ctx.font = 'bold 34px "PingFang SC", "Microsoft YaHei", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('选择一个强化符文', 800, 175);
+        ctx.fillText(count === 4 ? '选择一个强化符文（城邦 4 选 1）' : '选择一个强化符文', 800, 175);
 
-        const cards = [
-          { x: 344, name: '珠光护手', rarity: '棱彩', color: '#c39bff', desc: '你的技能可产生暴击以造成额外伤害' },
-          { x: 669, name: '关键暴击', rarity: '黄金', color: '#f0c869', desc: '获得 50% 暴击几率' },
-          { x: 992, name: '歌利亚巨人', rarity: '棱彩', color: '#c39bff', desc: '体型变大，获得 35% 生命值与适应之力' },
-        ];
+        const cards =
+          count === 4
+            ? [
+                { x: 220, w: 240, name: '没法力，没问题', rarity: '白银', color: '#9bb4ce', desc: '法力值转化为法术强度' },
+                { x: 526, w: 240, name: '水果化', rarity: '白银', color: '#9bb4ce', desc: '参与击杀引发水果爆炸' },
+                { x: 832, w: 240, name: '冰寒', rarity: '白银', color: '#9bb4ce', desc: '减速效果额外降低移速' },
+                { x: 1138, w: 240, name: '物理转魔法', rarity: '白银', color: '#9bb4ce', desc: '额外攻击力转化为法强' },
+              ]
+            : [
+                { x: 344, w: 264, name: '珠光护手', rarity: '棱彩', color: '#c39bff', desc: '你的技能可产生暴击以造成额外伤害' },
+                { x: 669, w: 264, name: '关键暴击', rarity: '黄金', color: '#f0c869', desc: '获得 50% 暴击几率' },
+                { x: 992, w: 264, name: '歌利亚巨人', rarity: '棱彩', color: '#c39bff', desc: '体型变大，获得 35% 生命值与适应之力' },
+              ];
 
         for (const card of cards) {
           ctx.fillStyle = '#111c32';
           ctx.strokeStyle = card.color;
           ctx.lineWidth = 3;
-          ctx.fillRect(card.x, 230, 264, 410);
-          ctx.strokeRect(card.x, 230, 264, 410);
+          ctx.fillRect(card.x, 230, card.w, 410);
+          ctx.strokeRect(card.x, 230, card.w, 410);
 
-          // Title bar area matching DEFAULT_ROIS (~y: 0.37..0.455 -> 333..410)
+          const cx = card.x + card.w / 2;
           ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 30px "PingFang SC", "Microsoft YaHei", sans-serif';
-          ctx.fillText(card.name, card.x + 132, 378);
+          ctx.font = 'bold 28px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillText(card.name, cx, 378);
 
           ctx.fillStyle = card.color;
           ctx.font = '18px "PingFang SC", "Microsoft YaHei", sans-serif';
-          ctx.fillText(card.rarity, card.x + 132, 412);
+          ctx.fillText(card.rarity, cx, 412);
 
           ctx.fillStyle = '#9bb0cc';
-          ctx.font = '16px "PingFang SC", "Microsoft YaHei", sans-serif';
-          ctx.fillText(card.desc.slice(0, 14), card.x + 132, 490);
+          ctx.font = '15px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillText(card.desc.slice(0, 14), cx, 490);
         }
         return c.toDataURL('image/png');
       }
 
       function renderBoxes() {
         stage.querySelectorAll('.roi-box').forEach((n) => n.remove());
+        const rois = activeRois();
         rois.forEach((r, idx) => {
           const box = document.createElement('div');
           box.className = 'roi-box';
@@ -273,11 +294,11 @@
 
           box.addEventListener('mousedown', (e) => {
             e.preventDefault();
-            const mode = e.target.classList.contains('roi-resize') ? 'resize' : 'move';
+            const dragMode = e.target.classList.contains('roi-resize') ? 'resize' : 'move';
             const rect = stage.getBoundingClientRect();
             dragState = {
               idx,
-              mode,
+              mode: dragMode,
               startX: e.clientX,
               startY: e.clientY,
               orig: { ...rois[idx] },
@@ -292,7 +313,7 @@
         if (!dragState) return;
         const dx = (e.clientX - dragState.startX) / dragState.rect.width;
         const dy = (e.clientY - dragState.startY) / dragState.rect.height;
-        const r = rois[dragState.idx];
+        const r = activeRois()[dragState.idx];
         if (dragState.mode === 'move') {
           r.x = Math.max(0, Math.min(1 - r.w, dragState.orig.x + dx));
           r.y = Math.max(0, Math.min(1 - r.h, dragState.orig.y + dy));
@@ -307,10 +328,24 @@
         dragState = null;
       });
 
+      document.getElementById('btn-mode-3').addEventListener('click', () => {
+        mode = 3;
+        updateModeButtons();
+        renderBoxes();
+        setToast('已切换到 3 卡标准布局校准');
+      });
+
+      document.getElementById('btn-mode-4').addEventListener('click', () => {
+        mode = 4;
+        updateModeButtons();
+        renderBoxes();
+        setToast('已切换到 4 卡城邦布局校准');
+      });
+
       document.getElementById('btn-sample').addEventListener('click', () => {
-        currentDataUrl = makeSampleDataUrl();
+        currentDataUrl = makeSampleDataUrl(mode);
         bgImg.src = currentDataUrl;
-        setToast('已加载仿真海克斯底图，点「立即跑本地 OCR 测试」验证识别效果');
+        setToast(`已加载 ${mode} 卡仿真海克斯底图，点「立即跑本地 OCR 测试」验证识别效果`);
       });
 
       document.getElementById('btn-capture').addEventListener('click', async () => {
@@ -319,7 +354,7 @@
         if (res?.error) return setToast(`截屏失败：${res.error}`);
         currentDataUrl = res.dataUrl;
         bgImg.src = currentDataUrl;
-        setToast('截屏完成，请把 3 个青色框拖到海克斯名称上');
+        setToast(`截屏完成，请把 ${mode} 个青色框拖到海克斯名称上`);
       });
 
       document.getElementById('btn-import').addEventListener('click', async () => {
@@ -333,6 +368,7 @@
       document.getElementById('btn-test').addEventListener('click', async () => {
         if (!currentDataUrl) return setToast('请先加载底图或截屏');
         setToast('正在调用系统本地 OCR 引擎识别…');
+        const rois = activeRois();
         const res = await window.haidouDesktop.testOcrDataUrl(currentDataUrl, rois);
         if (res?.error) {
           ocrResults.innerHTML = `<span class="miss">识别错误：${res.error}</span>`;
@@ -350,19 +386,20 @@
               }<div style="color:var(--muted);font-size:11px">原文：${raw || '（空）'}</div></div>`;
             })
             .join('');
-        setToast(`测试完成：命中 ${res.matchedCount}/3 项`);
+        setToast(`测试完成：命中 ${res.matchedCount}/${res.slotCount || rois.length} 项`);
       });
 
       document.getElementById('btn-reset').addEventListener('click', async () => {
         const cfg = await window.haidouDesktop.resetRois();
-        rois = cfg.rois;
+        rois3 = cfg.rois.map((r) => ({ ...r }));
+        rois4 = cfg.rois4.map((r) => ({ ...r }));
         renderBoxes();
-        setToast('已恢复默认 16:9 黄金比例坐标');
+        setToast('已恢复默认 16:9 三卡与四卡黄金比例坐标');
       });
 
       document.getElementById('btn-save').addEventListener('click', async () => {
-        await window.haidouDesktop.updateConfig({ rois });
-        setToast('✓ 校准坐标已保存并同步到悬浮窗！');
+        await window.haidouDesktop.updateConfig({ rois: rois3, rois4 });
+        setToast('✓ 3 卡与 4 卡校准坐标已全部保存并同步到悬浮窗！');
       });
 
       (async () => {
@@ -370,8 +407,15 @@
           document.body.classList.add('is-win32');
         }
         const boot = await window.haidouDesktop.getBootstrap();
-        rois = boot.config.rois.map((r) => ({ ...r }));
-        currentDataUrl = makeSampleDataUrl();
+        rois3 = boot.config.rois.map((r) => ({ ...r }));
+        rois4 = (boot.config.rois4 || [
+          { x: 0.138, y: 0.375, w: 0.15, h: 0.085 },
+          { x: 0.329, y: 0.375, w: 0.15, h: 0.085 },
+          { x: 0.52, y: 0.375, w: 0.15, h: 0.085 },
+          { x: 0.711, y: 0.375, w: 0.15, h: 0.085 },
+        ]).map((r) => ({ ...r }));
+        updateModeButtons();
+        currentDataUrl = makeSampleDataUrl(mode);
         bgImg.src = currentDataUrl;
         renderBoxes();
       })();
