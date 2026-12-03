@@ -171,23 +171,41 @@ function getTargetDisplay() {
   return displays.find((d) => String(d.id) === String(cfg.displayId)) || screen.getPrimaryDisplay();
 }
 
+function getWindowsTitleBarOptions(bgColor = '#090f1d') {
+  if (process.platform !== 'win32') return {};
+  return {
+    autoHideMenuBar: true,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: {
+      color: bgColor,
+      symbolColor: '#c7d6ea',
+      height: 36,
+    },
+  };
+}
+
 function createMainWindow() {
   const appIconPath = path.join(assetsRoot, 'icon.png');
   mainWindow = new BrowserWindow({
     width: 1240,
     height: 820,
-    minWidth: 920,
-    minHeight: 620,
+    minWidth: 960,
+    minHeight: 640,
     show: false,
     backgroundColor: '#070b14',
     title: '海斗图谱 Desktop · 海克斯大乱斗实时助手',
     icon: fs.existsSync(appIconPath) ? appIconPath : undefined,
+    ...getWindowsTitleBarOptions('#090f1d'),
     webPreferences: {
       preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
     },
   });
+
+  if (process.platform !== 'darwin') {
+    mainWindow.setMenuBarVisibility(false);
+  }
 
   mainWindow.once('ready-to-show', () => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show();
@@ -270,12 +288,16 @@ function openCalibrator() {
     height: 700,
     backgroundColor: '#070b14',
     title: '海斗图谱 · 识别区域校准器',
+    ...getWindowsTitleBarOptions('#0f1729'),
     webPreferences: {
       preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
     },
   });
+  if (process.platform !== 'darwin') {
+    calibratorWindow.setMenuBarVisibility(false);
+  }
   calibratorWindow.loadFile(path.join(__dirname, '../renderer/calibrator.html'));
   calibratorWindow.on('closed', () => {
     calibratorWindow = null;
@@ -291,6 +313,7 @@ function openDemoGame() {
     width: 1280,
     height: 720,
     backgroundColor: '#060a14',
+    autoHideMenuBar: true,
     title: '海克斯三选一仿真画面（按 F8 实测真机 OCR）',
     webPreferences: {
       preload: preloadPath,
@@ -298,6 +321,9 @@ function openDemoGame() {
       nodeIntegration: false,
     },
   });
+  if (process.platform !== 'darwin') {
+    demoGameWindow.setMenuBarVisibility(false);
+  }
   demoGameWindow.loadURL(`http://127.0.0.1:${webPort}/demo-augment.html`);
   demoGameWindow.on('closed', () => {
     demoGameWindow = null;
@@ -659,6 +685,9 @@ function wireIpc() {
 }
 
 app.whenReady().then(async () => {
+  if (process.platform !== 'darwin') {
+    Menu.setApplicationMenu(null);
+  }
   const userDataDir = app.getPath('userData');
   configStore = new ConfigStore(userDataDir);
 
