@@ -1358,7 +1358,7 @@ workspace.addEventListener('click', async (e) => {
     return;
   }
   if (act === 'open-releases') {
-    const repo = config?.updateRepo || 'kaifa5ji/snow';
+    const repo = config?.updateRepo || 'chengfeixue/haidou-aram';
     await api.openExternal(updateState?.releaseUrl || `https://github.com/${repo}/releases`);
     return;
   }
