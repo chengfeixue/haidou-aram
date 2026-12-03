@@ -1,6 +1,6 @@
-appId: top.yukuai3355.haidou
+appId: io.github.kaifa5ji.haidou
 productName: 海斗图谱
-copyright: Copyright © 2026 Haidou
+copyright: Copyright © 2026 Haidou Contributors
 
 directories:
   output: release
