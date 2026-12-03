@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('haidouDesktop', {
 
   // Live Event Streams
   onGameState: (cb) => subscribe('haidou:game-state', cb),
+  onChampSelect: (cb) => subscribe('haidou:champ-select', cb),
   onRecommendation: (cb) => subscribe('haidou:recommendation', cb),
   onDataUpdated: (cb) => subscribe('haidou:data-updated', cb),
   onConfigUpdated: (cb) => subscribe('haidou:config-updated', cb),
