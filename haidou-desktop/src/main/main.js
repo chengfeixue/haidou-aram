@@ -175,6 +175,18 @@ function buildChampSelectSummary(gs = gameWatcher?.getState()) {
   };
 }
 
+function resetMatchSessionState({ clearManualHero = false } = {}) {
+  ownedAugments = [];
+  lastOffers = [];
+  lastOfferSignature = '';
+  lastRecommendation = null;
+  consecutiveEmptyScans = 0;
+  if (clearManualHero) {
+    manualHeroId = '';
+  }
+  broadcast('haidou:ocr-status', null);
+}
+
 function recomputeAndBroadcast(elapsedMs = 0) {
   const data = dataService.getData();
   const heroId = getEffectiveHeroId();
@@ -814,13 +826,22 @@ app.whenReady().then(async () => {
   });
 
   gameWatcher.on('new-match', () => {
-    ownedAugments = [];
-    lastOffers = [];
-    lastOfferSignature = '';
+    resetMatchSessionState({ clearManualHero: true });
     hideOverlay();
+    recomputeAndBroadcast(0);
   });
 
+  let prevPhase = 'None';
   gameWatcher.on('state-changed', (gs) => {
+    const enteringChampSelect = gs.phase === 'ChampSelect' && prevPhase !== 'ChampSelect';
+    const leavingInProgress = prevPhase === 'InProgress' && gs.phase !== 'InProgress';
+    const matchEndedPhase = ['EndOfGame', 'PreEndOfGame', 'WaitingForStats', 'Lobby', 'Matchmaking', 'ReadyCheck'].includes(gs.phase);
+
+    if (enteringChampSelect || leavingInProgress || (matchEndedPhase && (lastOffers.length || ownedAugments.length || lastRecommendation))) {
+      resetMatchSessionState({ clearManualHero: true });
+    }
+    prevPhase = gs.phase;
+
     broadcast('haidou:game-state', gs);
     const champSelectSummary = buildChampSelectSummary(gs);
     broadcast('haidou:champ-select', champSelectSummary);

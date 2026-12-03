@@ -30,22 +30,52 @@ function resolveHeroIdFromLive(player, heroesMap) {
   return '';
 }
 
+function normalizeName(str = '') {
+  return String(str || '').trim().toLowerCase();
+}
+
+function collectPlayerIdentities(obj) {
+  if (!obj || typeof obj !== 'object') return [];
+  const ids = [];
+  const push = (v) => {
+    const n = normalizeName(v);
+    if (n && !ids.includes(n)) ids.push(n);
+  };
+  push(obj.riotId);
+  if (obj.riotIdGameName && obj.riotIdTagLine) {
+    push(`${obj.riotIdGameName}#${obj.riotIdTagLine}`);
+  }
+  push(obj.riotIdGameName);
+  push(obj.summonerName);
+  // Also allow matching the game-name prefix before '#' when one side includes tagLine and the other doesn't
+  if (typeof obj.riotId === 'string' && obj.riotId.includes('#')) {
+    push(obj.riotId.split('#')[0]);
+  }
+  if (typeof obj.summonerName === 'string' && obj.summonerName.includes('#')) {
+    push(obj.summonerName.split('#')[0]);
+  }
+  return ids;
+}
+
 function parseLiveGameData(data, heroesMap) {
   if (!data || !data.activePlayer || !Array.isArray(data.allPlayers)) return null;
-  const activeName =
-    data.activePlayer.riotId ||
-    data.activePlayer.summonerName ||
-    '';
-  const activeShort = String(data.activePlayer.summonerName || '');
+  const activeIds = collectPlayerIdentities(data.activePlayer);
 
-  const me =
-    data.allPlayers.find(
-      (p) =>
-        (activeName && (p.riotId === activeName || p.summonerName === activeName)) ||
-        (activeShort && p.summonerName === activeShort),
-    ) || data.allPlayers[0];
+  // Strict exact match on full riotId / summonerName first, then gameName prefix match.
+  // NEVER silently fall back to allPlayers[0] (which could be a random teammate!).
+  let me = null;
+  if (activeIds.length) {
+    me =
+      data.allPlayers.find((p) => {
+        const pIds = collectPlayerIdentities(p);
+        return pIds.length && activeIds.some((id) => pIds.includes(id));
+      }) || null;
+  }
+  if (!me && data.allPlayers.length === 1) {
+    me = data.allPlayers[0];
+  }
 
-  const heroId = resolveHeroIdFromLive(me, heroesMap);
+  const heroId = me ? resolveHeroIdFromLive(me, heroesMap) : '';
   const items = Array.isArray(me?.items)
     ? me.items.map((item) => String(item.itemID)).filter(Boolean)
     : [];
