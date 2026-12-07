@@ -57,6 +57,34 @@ function collectPlayerIdentities(obj) {
   return ids;
 }
 
+function extractLiveAugments(data, me) {
+  const raw = [];
+  const collect = (list) => {
+    if (!Array.isArray(list)) return;
+    for (const entry of list) {
+      if (entry == null) continue;
+      if (typeof entry === 'number' || typeof entry === 'string') {
+        const s = String(entry).trim();
+        if (s && s !== '0') raw.push(s);
+      } else if (typeof entry === 'object') {
+        const id = entry.id ?? entry.augmentId ?? entry.augmentID;
+        if (id && Number(id) > 0) raw.push(String(id));
+      }
+    }
+  };
+  collect(data?.activePlayer?.augments);
+  collect(data?.activePlayer?.playerAugments);
+  collect(me?.augments);
+  collect(me?.playerAugments);
+  for (let i = 1; i <= 6; i++) {
+    const v1 = data?.activePlayer?.[`playerAugment${i}`];
+    const v2 = me?.[`playerAugment${i}`];
+    if (v1 && Number(v1) > 0) raw.push(String(v1));
+    if (v2 && Number(v2) > 0) raw.push(String(v2));
+  }
+  return [...new Set(raw)].slice(0, 4);
+}
+
 function parseLiveGameData(data, heroesMap) {
   if (!data || !data.activePlayer || !Array.isArray(data.allPlayers)) return null;
   const activeIds = collectPlayerIdentities(data.activePlayer);
@@ -79,6 +107,7 @@ function parseLiveGameData(data, heroesMap) {
   const items = Array.isArray(me?.items)
     ? me.items.map((item) => String(item.itemID)).filter(Boolean)
     : [];
+  const liveAugments = extractLiveAugments(data, me);
 
   return {
     connected: true,
@@ -89,6 +118,7 @@ function parseLiveGameData(data, heroesMap) {
     gameTime: Number(data.gameData?.gameTime || 0),
     level: Number(data.activePlayer.level || 1),
     items,
+    liveAugments,
   };
 }
 
@@ -140,5 +170,6 @@ class LiveClient {
 module.exports = {
   LiveClient,
   resolveHeroIdFromLive,
+  extractLiveAugments,
   parseLiveGameData,
 };

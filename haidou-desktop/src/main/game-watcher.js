@@ -24,6 +24,7 @@ class GameWatcher extends EventEmitter {
       gameMode: '',
       gameTime: 0,
       items: [],
+      liveAugments: [],
     };
     this.baseIntervalMs = 2500;
   }
@@ -34,6 +35,7 @@ class GameWatcher extends EventEmitter {
       cardHeroIds: [...this.state.cardHeroIds],
       benchHeroIds: [...this.state.benchHeroIds],
       items: [...this.state.items],
+      liveAugments: [...(this.state.liveAugments || [])],
     };
   }
 
@@ -50,6 +52,7 @@ class GameWatcher extends EventEmitter {
         gameMode: '',
         gameTime: 0,
         items: [],
+        liveAugments: [],
       });
       return this.getState();
     }
@@ -67,6 +70,7 @@ class GameWatcher extends EventEmitter {
       gameMode: simState.gameMode || 'KIWI',
       gameTime: Number(simState.gameTime ?? 90),
       items: Array.isArray(simState.items) ? simState.items.map(String) : [],
+      liveAugments: Array.isArray(simState.liveAugments) ? simState.liveAugments.map(String) : [],
     };
     this._applyState(this.simulatorState);
     return this.getState();
@@ -87,7 +91,9 @@ class GameWatcher extends EventEmitter {
       prev.heroId !== next.heroId ||
       prev.gameMode !== next.gameMode ||
       JSON.stringify(prev.cardHeroIds) !== JSON.stringify(next.cardHeroIds) ||
-      JSON.stringify(prev.benchHeroIds) !== JSON.stringify(next.benchHeroIds);
+      JSON.stringify(prev.benchHeroIds) !== JSON.stringify(next.benchHeroIds) ||
+      JSON.stringify(prev.items) !== JSON.stringify(next.items) ||
+      JSON.stringify(prev.liveAugments || []) !== JSON.stringify(next.liveAugments || []);
 
     this.state = next;
     if (isNewMatch) this.emit('new-match', this.getState());
@@ -113,6 +119,7 @@ class GameWatcher extends EventEmitter {
           gameMode: liveRes.gameMode || 'KIWI',
           gameTime: liveRes.gameTime || 0,
           items: liveRes.items || [],
+          liveAugments: liveRes.liveAugments || [],
         });
         return;
       }
@@ -130,6 +137,7 @@ class GameWatcher extends EventEmitter {
           gameMode: '',
           gameTime: 0,
           items: [],
+          liveAugments: [],
         });
         return;
       }
@@ -145,6 +153,7 @@ class GameWatcher extends EventEmitter {
         gameMode: '',
         gameTime: 0,
         items: [],
+        liveAugments: [],
       });
     } finally {
       this.polling = false;

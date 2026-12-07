@@ -1956,11 +1956,16 @@ function setNavCurrent(section) {
   }
 }
 
+let lastPaintedRoute = '';
+
 function paint() {
   pageObserver?.disconnect();
   pagedList = null;
   const [section, id] = state.route.split('/');
   setNavCurrent(section);
+
+  const routeChanged = state.route !== lastPaintedRoute;
+  lastPaintedRoute = state.route;
 
   if (section === 'augments') {
     main.innerHTML = id && id !== 'synergies' ? showAugment(id) : showCatalog();
@@ -1972,6 +1977,12 @@ function paint() {
     main.innerHTML = showDownload();
   } else {
     main.innerHTML = showHeroes();
+  }
+
+  if (routeChanged) {
+    main.classList.remove('page-enter');
+    void main.offsetWidth;
+    main.classList.add('page-enter');
   }
 
   const tail = main.querySelector('[data-page-end]');

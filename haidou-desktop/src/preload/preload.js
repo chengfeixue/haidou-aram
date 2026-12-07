@@ -32,8 +32,18 @@ contextBridge.exposeInMainWorld('haidouDesktop', {
   // Match & Owned Augments State
   setManualHero: (heroId) => ipcRenderer.invoke('haidou:set-manual-hero', heroId),
   lockOwnedAugment: (aid) => ipcRenderer.invoke('haidou:lock-owned', aid),
+  addOwnedAugment: (aid) => ipcRenderer.invoke('haidou:add-owned', aid),
+  replaceOwnedAugment: (oldId, newId) => ipcRenderer.invoke('haidou:replace-owned', { oldId, newId }),
   removeOwnedAugment: (aid) => ipcRenderer.invoke('haidou:remove-owned', aid),
   resetOwnedAugments: () => ipcRenderer.invoke('haidou:reset-owned'),
+
+  // Match History & Premade Team Analysis
+  getCurrentMatchHistory: () => ipcRenderer.invoke('haidou:match-current'),
+  searchMatchHistory: (query) => ipcRenderer.invoke('haidou:match-search', query),
+  getMatchHistoryByPuuid: (puuid) => ipcRenderer.invoke('haidou:match-by-puuid', puuid),
+  analyzeMatchPremades: (gameId, participants) =>
+    ipcRenderer.invoke('haidou:match-premades', { gameId, participants }),
+  getDemoMatchHistory: () => ipcRenderer.invoke('haidou:match-demo'),
 
   // Windows & Overlay Controls
   toggleOverlay: () => ipcRenderer.invoke('haidou:toggle-overlay'),
@@ -50,6 +60,7 @@ contextBridge.exposeInMainWorld('haidouDesktop', {
   onGameState: (cb) => subscribe('haidou:game-state', cb),
   onChampSelect: (cb) => subscribe('haidou:champ-select', cb),
   onRecommendation: (cb) => subscribe('haidou:recommendation', cb),
+  onAutoLocked: (cb) => subscribe('haidou:auto-locked', cb),
   onDataUpdated: (cb) => subscribe('haidou:data-updated', cb),
   onConfigUpdated: (cb) => subscribe('haidou:config-updated', cb),
   onOcrStatus: (cb) => subscribe('haidou:ocr-status', cb),

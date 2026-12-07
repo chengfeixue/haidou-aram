@@ -3,21 +3,23 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>海斗图谱 · 游戏内悬浮推荐</title>
+    <title>海斗图谱 · 极简游戏悬浮推荐</title>
     <style>
       :root {
-        --bg: rgba(7, 12, 24, 0.9);
-        --bg-win: rgba(16, 22, 34, 0.94);
-        --line: rgba(132, 166, 214, 0.34);
-        --gold: #c8aa6e;
-        --gold-bright: #f4dc9c;
-        --cyan: #0ac8b9;
-        --cyan-bright: #5cf2e5;
-        --text: #eff5fc;
-        --muted: #93a6c2;
-        --win: #3ce6a8;
-        --loss: #ff6b8b;
-        font-family: 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', Inter, -apple-system, 'PingFang SC', sans-serif;
+        --bg: rgba(20, 24, 33, 0.9);
+        --bg-best: rgba(28, 30, 36, 0.95);
+        --line: rgba(255, 255, 255, 0.13);
+        --gold: #d4b06a;
+        --gold-bright: #f0d89e;
+        --cyan: #2dd4bf;
+        --cyan-bright: #5eead4;
+        --text: #f4f6fa;
+        --muted: #9aa6ba;
+        --win: #34d399;
+        --loss: #fb7185;
+        --warn: #f5b961;
+        --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+        font-family: Inter, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
       }
       * {
         box-sizing: border-box;
@@ -34,350 +36,238 @@
         color: var(--text);
       }
 
-      /* Top compact status bar */
-      .hud-bar {
+      @keyframes tagReveal {
+        from { opacity: 0; transform: translateY(6px) scale(0.98); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+
+      @keyframes pillReveal {
+        from { opacity: 0; transform: translate(-50%, 6px); }
+        to { opacity: 1; transform: translate(-50%, 0); }
+      }
+
+      /* Compact reroll pill */
+      .reroll-pill {
         position: fixed;
-        top: 14px;
         left: 50%;
         transform: translateX(-50%);
         display: inline-flex;
         align-items: center;
-        gap: 10px;
-        padding: 7px 12px;
+        gap: 6px;
+        padding: 5px 13px;
         border-radius: 999px;
-        background: var(--bg);
-        border: 1px solid rgba(200, 170, 110, 0.55);
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
-        backdrop-filter: blur(10px);
-        font-size: 12px;
-      }
-      .hud-hero {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        font-weight: 700;
-        color: var(--gold-bright);
-      }
-      .hud-hero img {
-        width: 22px;
-        height: 22px;
-        border-radius: 50%;
-        border: 1px solid var(--gold);
-      }
-      .hud-btn {
-        border: 1px solid var(--line);
-        background: rgba(20, 32, 54, 0.85);
-        color: var(--text);
-        border-radius: 999px;
-        padding: 3px 10px;
-        font-size: 11px;
+        background: rgba(30, 23, 15, 0.94);
+        border: 1px solid rgba(245, 185, 97, 0.58);
+        color: #f8d493;
+        font-size: 11.5px;
         font-weight: 650;
-        cursor: pointer;
-      }
-      .hud-btn:hover {
-        border-color: var(--cyan-bright);
-        color: var(--cyan-bright);
-      }
-      .hud-btn-gold {
-        border-color: rgba(200, 170, 110, 0.6);
-        color: var(--gold-bright);
-      }
-      .hud-owned {
-        color: var(--cyan-bright);
-        font-size: 11px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+        white-space: nowrap;
+        animation: pillReveal 0.22s var(--ease-out) both;
       }
 
-      /* 3 or 4 floating cards positioned right above each ROI */
-      .overlay-card {
+      /* Ultra-compact 1-2 line badge right above each augment card (3-card & 4-card) */
+      .mini-tag {
         position: fixed;
-        width: 256px;
-        padding: 11px 12px;
-        border-radius: 13px;
+        width: 206px;
+        padding: 6px 10px;
+        border-radius: 9px;
         background: var(--bg);
         border: 1px solid var(--line);
-        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
-        backdrop-filter: blur(12px);
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+        backdrop-filter: blur(10px);
         display: flex;
         flex-direction: column;
-        gap: 7px;
-        transition: transform 0.14s ease, border-color 0.14s ease;
-      }
-      .overlay-card.is-four {
-        width: 224px;
-        padding: 9px 10px;
-        gap: 6px;
-      }
-      .overlay-card.is-four .card-title-row strong {
-        font-size: 13px;
-      }
-      .overlay-card.is-four .card-stats {
-        padding: 5px 6px;
         gap: 4px;
+        font-variant-numeric: tabular-nums;
+        animation: tagReveal 0.22s var(--ease-out) both;
       }
-      .overlay-card.is-four .card-stats b {
-        font-size: 12px;
+      .mini-tag.is-compact {
+        width: 184px;
+        padding: 5px 8px;
       }
-      .overlay-card.is-best {
-        border: 1.6px solid var(--gold-bright);
-        background:
-          radial-gradient(ellipse 220px 90px at 50% 0%, rgba(200, 170, 110, 0.28), transparent 72%),
-          var(--bg-win);
-        box-shadow: 0 0 0 1px rgba(244, 220, 156, 0.4), 0 16px 40px rgba(0, 0, 0, 0.78);
+      .mini-tag.is-best {
+        border: 1px solid rgba(240, 216, 158, 0.65);
+        background: var(--bg-best);
+        box-shadow: 0 0 0 1px rgba(212, 176, 106, 0.24), 0 10px 26px rgba(0, 0, 0, 0.65);
       }
-      .card-top {
+      .mini-tag.is-second {
+        border-color: rgba(45, 212, 191, 0.44);
+      }
+
+      .mini-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 6px;
-      }
-      .badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        padding: 2px 8px;
-        border-radius: 999px;
-        font-size: 11px;
-        font-weight: 800;
-      }
-      .badge-best {
-        background: linear-gradient(135deg, #d7b261, #f6e0a2);
-        color: #1a1204;
-      }
-      .badge-second {
-        background: rgba(10, 200, 185, 0.2);
-        color: var(--cyan-bright);
-        border: 1px solid rgba(10, 200, 185, 0.5);
-      }
-      .badge-normal {
-        background: rgba(132, 166, 214, 0.16);
-        color: var(--muted);
-      }
-      .badge-low {
-        background: rgba(245, 185, 97, 0.18);
-        color: #f8c471;
-        border: 1px solid rgba(245, 185, 97, 0.45);
+        white-space: nowrap;
       }
 
-      .card-title-row {
-        display: flex;
+      .verdict {
+        display: inline-flex;
         align-items: center;
-        gap: 8px;
-      }
-      .card-title-row img {
-        width: 28px;
-        height: 28px;
-        border-radius: 7px;
-        border: 1px solid var(--line);
+        padding: 1px 7px;
+        border-radius: 5px;
+        font-size: 11px;
+        font-weight: 700;
         flex: none;
       }
-      .card-title-row strong {
-        font-size: 14px;
-        font-weight: 760;
+      .v-best { background: #d4b06a; color: #14110a; }
+      .v-second { background: rgba(45, 212, 191, 0.16); color: var(--cyan-bright); }
+      .v-normal { background: rgba(255, 255, 255, 0.08); color: var(--muted); }
+
+      .win-stat {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 5px;
+        font-size: 12.5px;
+        font-weight: 700;
+      }
+      .delta { font-size: 11px; font-weight: 650; }
+      .num-win { color: var(--win); }
+      .num-loss { color: var(--loss); }
+      .low-dot { font-size: 10px; color: var(--warn); font-weight: 550; }
+
+      .syn-line {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--cyan-bright);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-      }
-      .card-stats {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 6px;
-        padding: 6px 8px;
-        border-radius: 8px;
-        background: rgba(4, 8, 16, 0.72);
-        border: 1px solid rgba(132, 166, 214, 0.18);
-        font-variant-numeric: tabular-nums;
-      }
-      .card-stats small {
-        display: block;
-        font-size: 10px;
-        color: var(--muted);
-      }
-      .card-stats b {
-        font-size: 13px;
-        font-weight: 800;
-      }
-      .num-win {
-        color: var(--win);
-      }
-      .num-loss {
-        color: var(--loss);
-      }
-      .synergy-pill {
-        padding: 5px 8px;
-        border-radius: 7px;
-        border: 1px solid rgba(10, 200, 185, 0.55);
-        background: rgba(10, 200, 185, 0.14);
-        color: var(--cyan-bright);
-        font-size: 11px;
-        font-weight: 650;
-        line-height: 1.35;
-      }
-      .reason {
-        font-size: 11px;
-        color: #c5d3e6;
-        line-height: 1.4;
-      }
-      .lock-btn {
-        width: 100%;
-        padding: 5px 8px;
-        border-radius: 8px;
-        border: 1px solid rgba(10, 200, 185, 0.5);
-        background: rgba(10, 200, 185, 0.16);
-        color: var(--cyan-bright);
-        font-size: 12px;
-        font-weight: 700;
-        cursor: pointer;
-      }
-      .overlay-card.is-best .lock-btn {
-        border-color: rgba(244, 220, 156, 0.85);
-        background: linear-gradient(135deg, #d7b15e, #f1d48e);
-        color: #181104;
-        font-weight: 700;
-      }
-      .lock-btn:hover {
-        filter: brightness(1.16);
+        padding-top: 3px;
+        border-top: 1px solid rgba(255, 255, 255, 0.09);
       }
 
-      /* Bottom build bar */
-      .build-dock {
-        position: fixed;
-        bottom: 20px;
-        left: 50%;
-        transform: translateX(-50%);
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        padding: 7px 12px;
-        border-radius: 12px;
-        background: var(--bg);
-        border: 1px solid rgba(200, 170, 110, 0.42);
-        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.68);
-        backdrop-filter: blur(10px);
-        font-size: 11px;
-      }
-      .build-dock img {
-        width: 26px;
-        height: 26px;
-        border-radius: 6px;
-        border: 1px solid var(--line);
-      }
-      .build-item {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        color: #d6e2f2;
-      }
-
-      /* Champ Select Top Win-Rate Strip (ARAM 2-3 Champion Cards + Bench) */
+      /* Compact Champ-Select top HUD strip (current hero #1 + tier sorted) */
       .cs-dock {
         position: fixed;
         top: 14px;
         left: 50%;
         transform: translateX(-50%);
         max-width: calc(100vw - 32px);
-        padding: 10px 14px;
-        border-radius: 14px;
-        background: rgba(7, 12, 24, 0.93);
-        border: 1px solid rgba(212, 178, 112, 0.55);
-        box-shadow: 0 14px 38px rgba(0, 0, 0, 0.78);
+        padding: 8px 12px;
+        border-radius: 12px;
+        background: var(--bg);
+        border: 1px solid var(--line);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.58);
         backdrop-filter: blur(12px);
         display: flex;
-        flex-direction: column;
-        gap: 8px;
-      }
-      .cs-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 14px;
-        font-size: 12px;
-      }
-      .cs-title {
-        font-weight: 700;
-        color: var(--gold-bright);
-      }
-      .cs-sub {
-        color: var(--muted);
-        font-size: 11px;
-      }
-      .cs-row {
-        display: flex;
-        align-items: stretch;
-        gap: 8px;
-        flex-wrap: nowrap;
-        overflow-x: auto;
-      }
-      .cs-card {
-        min-width: 168px;
-        padding: 8px 10px;
-        border-radius: 10px;
-        background: rgba(15, 23, 41, 0.94);
-        border: 1px solid rgba(138, 172, 220, 0.24);
-        display: flex;
-        flex-direction: column;
-        gap: 5px;
-      }
-      .cs-card.is-best {
-        border: 1.5px solid var(--gold-bright);
-        background:
-          radial-gradient(ellipse 160px 60px at 50% 0%, rgba(212, 174, 96, 0.26), transparent 72%),
-          rgba(16, 24, 42, 0.98);
-      }
-      .cs-card-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px;
-      }
-      .cs-hero {
-        display: flex;
         align-items: center;
         gap: 8px;
+        animation: pillReveal 0.22s var(--ease-out) both;
       }
-      .cs-hero img {
-        width: 30px;
-        height: 30px;
-        border-radius: 7px;
-        border: 1px solid rgba(138, 172, 220, 0.35);
-        flex: none;
+      .cs-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 9px;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.045);
+        border: 1px solid var(--line);
+        font-size: 11.5px;
+        white-space: nowrap;
       }
-      .cs-hero strong {
-        font-size: 13px;
-        display: block;
+      .cs-pill.is-cur {
+        border-color: rgba(240, 216, 158, 0.6);
+        background: rgba(212, 176, 106, 0.14);
       }
-      .cs-hero small {
-        font-size: 10.5px;
-        color: var(--muted);
-      }
-      .cs-wr {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        font-variant-numeric: tabular-nums;
-      }
-      .cs-wr b {
-        font-size: 16px;
-        font-weight: 800;
+      .cs-pill img {
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
       }
       .cs-tier {
-        display: inline-grid;
-        place-items: center;
-        width: 20px;
-        height: 20px;
-        border-radius: 5px;
-        font-size: 11px;
-        font-weight: 800;
+        font-size: 10px;
+        font-weight: 750;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.08);
       }
-      .cs-tier-s { background: rgba(200, 155, 60, 0.3); border: 1px solid rgba(244, 220, 156, 0.7); color: #ffe59e; }
-      .cs-tier-a { background: rgba(10, 200, 185, 0.2); border: 1px solid rgba(10, 200, 185, 0.6); color: #6ef6ea; }
-      .cs-tier-b { background: rgba(68, 112, 172, 0.24); border: 1px solid rgba(108, 154, 214, 0.5); color: #a8cdf8; }
-      .cs-tier-c { background: rgba(84, 98, 122, 0.24); border: 1px solid rgba(127, 147, 176, 0.4); color: #b2bfd4; }
-      .cs-aug {
-        font-size: 10.5px;
-        color: var(--cyan-bright);
+      .cs-tier-s { background: rgba(212, 176, 106, 0.24); color: var(--gold-bright); }
+      .cs-tier-a { background: rgba(45, 212, 191, 0.18); color: var(--cyan-bright); }
+
+      /* On-demand Alt+X minimal build dock */
+      .build-dock {
+        position: fixed;
+        bottom: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 7px 14px;
+        border-radius: 999px;
+        background: var(--bg);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+        backdrop-filter: blur(12px);
+        font-size: 11.5px;
         white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        animation: pillReveal 0.22s var(--ease-out) both;
+      }
+      .dock-augs {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding-right: 8px;
+        border-right: 1px solid var(--line);
+      }
+      .dock-augs img {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 1px solid rgba(45, 212, 191, 0.5);
+      }
+      .dock-items {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .dock-slot {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 6px 2px 3px;
+        border-radius: 7px;
+        border: 1px solid transparent;
+      }
+      .dock-slot img {
+        width: 26px;
+        height: 26px;
+        border-radius: 6px;
+        border: 1px solid var(--line);
+      }
+      .dock-slot.is-bought { opacity: 0.45; }
+      .dock-slot.is-bought::after {
+        content: '✓';
+        position: absolute;
+        left: 17px;
+        bottom: 0;
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: var(--win);
+        color: #06130d;
+        font-size: 9px;
+        font-weight: 800;
+        display: grid;
+        place-items: center;
+      }
+      .dock-slot.is-next {
+        border-color: rgba(240, 216, 158, 0.6);
+        background: rgba(212, 176, 106, 0.18);
+        color: var(--gold-bright);
+        font-weight: 650;
+      }
+      .dock-slot.is-next img { border-color: rgba(240, 216, 158, 0.68); }
+      .dock-arrow { color: var(--muted); font-size: 10px; }
+      .dock-hint {
+        color: var(--muted);
+        font-size: 10.5px;
+        padding-left: 6px;
+        border-left: 1px solid var(--line);
       }
     </style>
   </head>
@@ -386,250 +276,191 @@
     <script>
       const root = document.getElementById('root');
       let latestRec = null;
+      let latestLoadouts = null;
       let latestChampSelect = null;
       let latestConfig = null;
-      let latestOwned = [];
-      let hoverDepth = 0;
+      let latestMode = 'offers';
+
+      const DEFAULT_ROIS_3 = [
+        { x: 0.215, y: 0.37, w: 0.165, h: 0.085 },
+        { x: 0.418, y: 0.37, w: 0.165, h: 0.085 },
+        { x: 0.62, y: 0.37, w: 0.165, h: 0.085 },
+      ];
+      const DEFAULT_ROIS_4 = [
+        { x: 0.145, y: 0.37, w: 0.15, h: 0.085 },
+        { x: 0.33, y: 0.37, w: 0.15, h: 0.085 },
+        { x: 0.515, y: 0.37, w: 0.15, h: 0.085 },
+        { x: 0.7, y: 0.37, w: 0.15, h: 0.085 },
+      ];
 
       const esc = (s = '') =>
-        String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-      const pct = (v) => (Number.isFinite(v) ? `${(v * 100).toFixed(2)}%` : '—');
-
-      function setPassThrough(ignore) {
-        window.haidouDesktop?.setOverlayPassThrough(ignore);
-      }
-
-      function bindInteractiveHover() {
-        hoverDepth = 0;
-        setPassThrough(true);
-        for (const el of root.querySelectorAll('.interactive')) {
-          el.addEventListener('mouseenter', () => {
-            hoverDepth++;
-            setPassThrough(false);
-          });
-          el.addEventListener('mouseleave', () => {
-            hoverDepth = Math.max(0, hoverDepth - 1);
-            if (hoverDepth === 0) setPassThrough(true);
-          });
-        }
-      }
+        String(s ?? '').replace(
+          /[&<>"']/g,
+          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+        );
+      const pctShort = (v) => (Number.isFinite(v) ? `${(v * 100).toFixed(1)}%` : '—');
 
       function renderChampSelectDock() {
-        const cards = latestChampSelect?.cards || [];
-        const bench = latestChampSelect?.bench || [];
-        const displayList = cards.length ? [...cards, ...bench].slice(0, 6) : (latestChampSelect?.items || []).slice(0, 6);
-        if (!displayList.length) return '';
-
-        const bestId = (cards.length ? cards[0] : displayList[0])?.id;
-        const label = cards.length
-          ? `首次选人英雄卡牌 (${cards.length}选1)${bench.length ? ` + 备选池 ${bench.length} 位` : ''}`
-          : `选人备选池胜率对比 (${displayList.length} 位)`;
-
-        return `<div class="cs-dock interactive">
-          <div class="cs-head">
-            <span class="cs-title">★ ${esc(label)} · 按国服胜率排序</span>
-            <span class="cs-sub">按 Alt+X 隐藏浮条</span>
-          </div>
-          <div class="cs-row">
-            ${displayList
-              .map((h) => {
-                const isBest = h.id === bestId;
-                const srcTag =
-                  h.source === 'card'
-                    ? isBest
-                      ? '<span class="badge badge-best">★ 推荐首选</span>'
-                      : '<span class="badge badge-second">候选卡牌</span>'
-                    : h.source === 'current'
-                      ? '<span class="badge badge-normal">当前英雄</span>'
-                      : '<span class="badge badge-normal">备选池</span>';
-                const topAug = h.topAugs?.[0];
-                return `<article class="cs-card${isBest ? ' is-best' : ''}">
-                  <div class="cs-card-top">
-                    ${srcTag}
-                    <span class="cs-tier cs-tier-${String(h.tier || 'b').toLowerCase()}">${esc(h.tier || '')}</span>
-                  </div>
-                  <div class="cs-hero">
-                    ${h.icon ? `<img src="${esc(h.icon)}" alt="">` : ''}
-                    <div>
-                      <strong>${esc(h.name)}</strong>
-                      <small>全榜 #${h.winRank}</small>
-                    </div>
-                  </div>
-                  <div class="cs-wr">
-                    <b class="${(h.winRate ?? 0) >= 0.5 ? 'num-win' : 'num-loss'}">${pct(h.winRate)}</b>
-                    <span class="cs-sub">登场 ${pct(h.appearance)}</span>
-                  </div>
-                  ${topAug ? `<div class="cs-aug">最强海克斯：${esc(topAug.name)} ${pct(topAug.winRate)}</div>` : ''}
-                </article>`;
-              })
-              .join('')}
-          </div>
+        const items = (latestChampSelect?.items || []).slice(0, 5);
+        if (!items.length) {
+          root.innerHTML = '';
+          return;
+        }
+        const curId = latestChampSelect?.currentHeroId || '';
+        root.innerHTML = `<div class="cs-dock">
+          ${items
+            .map((h) => {
+              const isCur = h.id === curId || h.source === 'current';
+              const tCls = `cs-tier cs-tier-${String(h.tier || 'b').toLowerCase()}`;
+              return `<div class="cs-pill${isCur ? ' is-cur' : ''}">
+                ${h.icon ? `<img src="${esc(h.icon)}" alt="">` : ''}
+                <strong>${esc(h.name)}</strong>
+                <span class="${tCls}">${esc(h.tier)}</span>
+                <span class="num-win" style="font-weight:700">${pctShort(h.winRate)}</span>
+              </div>`;
+            })
+            .join('')}
         </div>`;
       }
 
-      function render() {
-        // Champ Select ALWAYS takes precedence so stale previous-match augment offers never appear in draft
-        if (latestChampSelect?.phase === 'ChampSelect') {
-          if (latestChampSelect.items?.length) {
-            root.innerHTML = renderChampSelectDock();
-            bindInteractiveHover();
-          } else {
-            root.innerHTML = '';
-            setPassThrough(true);
-          }
-          return;
-        }
-
-        const hasAugOffers = Boolean(latestRec && latestRec.offers?.some((o) => !o.empty));
-        if (!hasAugOffers) {
-          root.innerHTML = '';
-          setPassThrough(true);
-          return;
-        }
-
-        const defaultRois3 = [
-          { x: 0.215, y: 0.37, w: 0.165, h: 0.085 },
-          { x: 0.418, y: 0.37, w: 0.165, h: 0.085 },
-          { x: 0.62, y: 0.37, w: 0.165, h: 0.085 },
-        ];
-        const defaultRois4 = [
-          { x: 0.138, y: 0.375, w: 0.15, h: 0.085 },
-          { x: 0.329, y: 0.375, w: 0.15, h: 0.085 },
-          { x: 0.52, y: 0.375, w: 0.15, h: 0.085 },
-          { x: 0.711, y: 0.375, w: 0.15, h: 0.085 },
-        ];
-        const slotCount = Math.max(latestRec.slotCount || 0, latestRec.offers.length || 0);
-        const isFour = slotCount >= 4;
+      function renderOffersMode() {
+        const isFour =
+          (latestRec.slotCount || 0) >= 4 ||
+          (latestRec.offers?.filter((o) => o && !o.empty).length || 0) >= 4;
         const rois =
-          Array.isArray(latestRec.rois) && latestRec.rois.length >= latestRec.offers.length
+          Array.isArray(latestRec.rois) && latestRec.rois.length >= (isFour ? 4 : 3)
             ? latestRec.rois
             : isFour
-              ? latestConfig?.rois4 || defaultRois4
-              : latestConfig?.rois || defaultRois3;
-        const cardWidth = isFour ? 224 : 256;
-        const hero = latestRec.hero;
-        const ownedLabel = latestOwned.length ? `已选 ${latestOwned.length} 项` : '暂无已选';
+              ? latestConfig?.rois4 || DEFAULT_ROIS_4
+              : latestConfig?.rois || DEFAULT_ROIS_3;
 
-        const hudHtml = `<div class="hud-bar interactive">
-          <span class="hud-hero">
-            ${hero?.icon ? `<img src="${esc(hero.icon)}" alt="">` : ''}
-            <span>${hero ? `${esc(hero.name)} · ${hero.tier}级` : '全英雄模式'}</span>
-          </span>
-          <span class="hud-owned">◆ ${ownedLabel}</span>
-          ${isFour ? '<span class="badge badge-second">4卡城邦</span>' : ''}
-          ${latestRec.elapsedMs ? `<span style="color:var(--muted)">OCR ${latestRec.elapsedMs}ms</span>` : ''}
-          <button class="hud-btn hud-btn-gold" data-act="scan">重扫 (F8)</button>
-          <button class="hud-btn" data-act="hide">收起 (Alt+X)</button>
-        </div>`;
+        const tagW = isFour ? 184 : 206;
+        const minRoiTopPx = Math.min(...rois.map((r) => r.y * window.innerHeight));
+        let rerollHtml = '';
+        if (latestRec.rerollAdvice?.shouldReroll) {
+          const pillTop = Math.max(12, minRoiTopPx - 104);
+          rerollHtml = `<div class="reroll-pill" style="top:${Math.round(pillTop)}px">建议重随 · 本轮胜差偏低</div>`;
+        }
 
         const cardsHtml = latestRec.offers
           .map((item, idx) => {
-            if (item.empty) return '';
+            if (!item || item.empty) return '';
             const roi = rois[idx] || rois[0];
             const centerX = (roi.x + roi.w / 2) * window.innerWidth;
-            const left = Math.max(10, Math.min(window.innerWidth - cardWidth - 10, centerX - cardWidth / 2));
-            // Position card right above the ROI box (fallback below if ROI is very near top)
+            const left = Math.max(10, Math.min(window.innerWidth - tagW - 10, centerX - tagW / 2));
+            const hasSyn = item.synergies && item.synergies.length > 0;
+            const tagHeight = hasSyn ? 62 : 38;
             const roiTopPx = roi.y * window.innerHeight;
-            const top = roiTopPx > 230 ? roiTopPx - 218 : Math.min(window.innerHeight - 230, (roi.y + roi.h) * window.innerHeight + 12);
+            const top =
+              roiTopPx > tagHeight + 18
+                ? roiTopPx - tagHeight - 10
+                : Math.min(window.innerHeight - tagHeight - 10, (roi.y + roi.h) * window.innerHeight + 8);
 
             const isBest = item.verdict === 'best';
             const isSecond = item.verdict === 'second';
             const deltaText = Number.isFinite(item.delta)
-              ? `${item.delta > 0 ? '+' : ''}${item.delta.toFixed(2)}%`
-              : '—';
+              ? `${item.delta > 0 ? '+' : ''}${item.delta.toFixed(1)}%`
+              : '';
             const deltaCls = item.delta > 0 ? 'num-win' : item.delta < 0 ? 'num-loss' : '';
 
-            return `<article class="overlay-card interactive${isBest ? ' is-best' : ''}${isFour ? ' is-four' : ''}" style="left:${Math.round(left)}px;top:${Math.round(top)}px">
-              <div class="card-top">
+            return `<div class="mini-tag${isFour ? ' is-compact' : ''}${isBest ? ' is-best' : isSecond ? ' is-second' : ''}" style="left:${Math.round(left)}px;top:${Math.round(top)}px;animation-delay:${idx * 35}ms">
+              <div class="mini-row">
                 ${
                   isBest
-                    ? '<span class="badge badge-best">★ 推荐首选</span>'
+                    ? '<span class="verdict v-best">首选</span>'
                     : isSecond
-                      ? '<span class="badge badge-second">备选次优</span>'
-                      : `<span class="badge badge-normal">卡位 ${idx + 1}</span>`
+                      ? '<span class="verdict v-second">次优</span>'
+                      : `<span class="verdict v-normal">#${idx + 1}</span>`
                 }
-                ${!item.hasHeroWin ? '<span class="badge badge-low">样本偏少</span>' : ''}
-              </div>
-              <div class="card-title-row">
-                ${item.icon ? `<img src="${esc(item.icon)}" alt="">` : ''}
-                <strong>${esc(item.name)}</strong>
-              </div>
-              <div class="card-stats">
-                <div>
-                  <small>${item.hasHeroWin ? '组合胜率' : '全英雄胜率'}</small>
-                  <b class="${(item.effectiveWin ?? 0) >= 0.5 ? 'num-win' : ''}">${pct(item.effectiveWin)}</b>
-                </div>
-                <div>
-                  <small>相对胜差</small>
-                  <b class="${deltaCls}">${deltaText}</b>
-                </div>
-                <div>
-                  <small>置信度</small>
-                  <b>${Math.round((item.confidence ?? 1) * 100)}%</b>
-                </div>
+                <span class="win-stat">
+                  <span class="${(item.effectiveWin ?? 0) >= 0.5 ? 'num-win' : ''}">${pctShort(item.effectiveWin)}</span>
+                  ${deltaText ? `<span class="delta ${deltaCls}">(${deltaText})</span>` : !item.hasHeroWin ? '<span class="low-dot">全榜</span>' : ''}
+                </span>
               </div>
               ${
-                item.synergies?.length
-                  ? `<div class="synergy-pill">⚡ 强联动：${esc(item.synergies.map((s) => s.name).join(' + '))}</div>`
+                hasSyn
+                  ? `<div class="syn-line">联动 · ${esc(item.synergies.map((s) => s.name).join(' + '))}</div>`
                   : ''
               }
-              <div class="reason">${esc(item.reason)}</div>
-              <button class="lock-btn" data-act="lock" data-id="${esc(item.id)}">锁定为已选 (Alt+${idx + 1})</button>
-            </article>`;
+            </div>`;
           })
           .join('');
 
-        const build = latestRec.recommendedBuild || [];
-        const buildHtml = build.length
-          ? `<div class="build-dock interactive">
-              <span style="color:var(--gold-bright);font-weight:700">首推六格：</span>
-              ${build
-                .map(
-                  (it) => `<span class="build-item" title="${esc(it.name)} (${esc(it.label)})">${it.icon ? `<img src="${esc(it.icon)}" alt="">` : ''}<span>${esc(it.name)}</span></span>`,
-                )
-                .join('')}
-            </div>`
-          : '';
-
-        root.innerHTML = hudHtml + cardsHtml + buildHtml;
-        bindInteractiveHover();
+        root.innerHTML = rerollHtml + cardsHtml;
       }
 
-      root.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-act]');
-        if (!btn) return;
-        const act = btn.dataset.act;
-        if (act === 'scan') window.haidouDesktop?.scanNow();
-        if (act === 'hide') window.haidouDesktop?.hideOverlay();
-        if (act === 'lock' && btn.dataset.id) {
-          window.haidouDesktop?.lockOwnedAugment(btn.dataset.id);
+      function renderDockMode() {
+        const plan = latestLoadouts?.primaryPlan;
+        const items = plan?.items || [];
+        if (!items.length) {
+          root.innerHTML = '';
+          return;
         }
-      });
+        const owned = latestLoadouts?.ownedAugments || [];
+        const augsHtml = owned.length
+          ? `<span class="dock-augs">${owned
+              .map((a) => (a.icon ? `<img src="${esc(a.icon)}" title="${esc(a.name)}" alt="">` : ''))
+              .join('')}</span>`
+          : '';
+
+        const itemsHtml = items
+          .map((it, i) => {
+            const cls = it.bought ? 'is-bought' : it.isNext ? 'is-next' : '';
+            const arrow = i > 0 ? '<span class="dock-arrow">›</span>' : '';
+            return `${arrow}<span class="dock-slot ${cls}">
+              ${it.icon ? `<img src="${esc(it.icon)}" alt="">` : ''}
+              ${it.isNext ? `<span>下一件：${esc(it.name)}</span>` : ''}
+            </span>`;
+          })
+          .join('');
+
+        root.innerHTML = `<div class="build-dock">
+          ${augsHtml}
+          <span class="dock-items">${itemsHtml}</span>
+          <span class="dock-hint">Alt+X 收起</span>
+        </div>`;
+      }
+
+      function render() {
+        if (latestChampSelect?.phase === 'ChampSelect' && latestChampSelect.items?.length) {
+          renderChampSelectDock();
+          return;
+        }
+        const hasOffers = Boolean(latestRec && latestRec.offers?.some((o) => !o.empty));
+        if (hasOffers && latestMode === 'offers') {
+          renderOffersMode();
+        } else if (latestMode === 'dock' && latestLoadouts?.primaryPlan) {
+          renderDockMode();
+        } else if (hasOffers) {
+          renderOffersMode();
+        } else {
+          root.innerHTML = '';
+        }
+      }
 
       window.addEventListener('resize', render);
 
       (async () => {
         const boot = await window.haidouDesktop.getBootstrap();
         latestConfig = boot.config;
-        latestOwned = boot.ownedAugments || [];
         latestRec = boot.recommendation || null;
+        latestLoadouts = boot.dynamicLoadouts || null;
         latestChampSelect = boot.champSelectSummary || null;
+        latestMode = boot.overlayMode || 'offers';
         render();
 
         window.haidouDesktop.onConfigUpdated((cfg) => {
           latestConfig = cfg;
           render();
         });
-        window.haidouDesktop.onChampSelect?.((summary) => {
-          latestChampSelect = summary || null;
-          if (latestChampSelect?.phase === 'ChampSelect') {
-            latestRec = null;
-          }
+        window.haidouDesktop.onChampSelect?.((cs) => {
+          latestChampSelect = cs;
           render();
         });
         window.haidouDesktop.onRecommendation((payload) => {
           latestRec = payload?.recommendation || null;
-          latestOwned = payload?.ownedAugments || latestOwned;
+          latestLoadouts = payload?.dynamicLoadouts || latestLoadouts;
+          if (payload?.overlayMode) latestMode = payload.overlayMode;
           render();
         });
       })();

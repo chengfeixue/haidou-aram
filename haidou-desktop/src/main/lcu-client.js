@@ -264,6 +264,87 @@ class LcuClient {
     this.lastDiscoverAt = 0;
   }
 
+  async ensureCredentials() {
+    if (this.creds) return this.creds;
+    this.creds = await discoverLcuCredentials(this.getLolDir());
+    this.lastDiscoverAt = Date.now();
+    return this.creds;
+  }
+
+  async request(endpoint, timeoutMs = 4500) {
+    const creds = await this.ensureCredentials();
+    if (!creds) throw new Error('未检测到英雄联盟客户端，请先启动游戏');
+    try {
+      return await lcuGet(creds, endpoint, timeoutMs);
+    } catch (err) {
+      if (err && /ECONNREFUSED|ECONNRESET|socket hang up/i.test(String(err.message))) {
+        this.creds = null;
+      }
+      throw err;
+    }
+  }
+
+  async getCurrentSummoner() {
+    return this.request('/lol-summoner/v1/current-summoner', 4000);
+  }
+
+  async lookupSummoner(query) {
+    const raw = String(query || '').trim();
+    if (!raw) throw new Error('请输入召唤师名称或 Riot ID');
+
+    if (raw.includes('#')) {
+      const [gameName, tagLine] = raw.split('#').map((s) => s.trim());
+      if (gameName && tagLine) {
+        try {
+          const aliasRes = await this.request(
+            `/lol-summoner/v1/alias/lookup?gameName=${encodeURIComponent(gameName)}&tagLine=${encodeURIComponent(tagLine)}`,
+            5000,
+          );
+          if (aliasRes && (aliasRes.puuid || aliasRes.summonerId)) return aliasRes;
+        } catch {
+          // Fallback to legacy endpoints
+        }
+      }
+    }
+
+    try {
+      const res = await this.request(
+        `/lol-summoner/v1/summoners?name=${encodeURIComponent(raw)}`,
+        5000,
+      );
+      if (res && (res.puuid || res.summonerId)) return res;
+    } catch {
+      // Fallback
+    }
+
+    if (raw.includes('#')) {
+      const bare = raw.split('#')[0].trim();
+      if (bare) {
+        const res = await this.request(
+          `/lol-summoner/v1/summoners?name=${encodeURIComponent(bare)}`,
+          5000,
+        );
+        if (res && (res.puuid || res.summonerId)) return res;
+      }
+    }
+    throw new Error(`未找到召唤师「${raw}」（国服请尝试完整 游戏名#数字编号）`);
+  }
+
+  async getSummonerByPuuid(puuid) {
+    return this.request(`/lol-summoner/v2/summoners/puuid/${encodeURIComponent(puuid)}`, 4000);
+  }
+
+  async getMatchHistory(puuid, begIndex = 0, endIndex = 19) {
+    return this.request(
+      `/lol-match-history/v1/products/lol/${encodeURIComponent(puuid)}/matches?begIndex=${begIndex}&endIndex=${endIndex}`,
+      6000,
+    );
+  }
+
+  async getMatchDetail(gameId) {
+    return this.request(`/lol-match-history/v1/games/${encodeURIComponent(gameId)}`, 6000);
+  }
+
   async poll() {
     const now = Date.now();
     if (!this.creds) {

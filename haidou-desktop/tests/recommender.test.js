@@ -4,7 +4,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { evaluateAugmentOffers } = require('../src/shared/recommender');
+const {
+  evaluateAugmentOffers,
+  sortChampSelectPool,
+  buildDynamicLoadouts,
+  computeRerollAdvice,
+} = require('../src/shared/recommender');
 
 const catalog = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, '../web/data/catalog.json'), 'utf-8'),
@@ -32,6 +37,7 @@ test('evaluates 3 offers for Master Yi (hero 11) and recommends best pick + buil
   const winners = res.offers.filter((o) => o.verdict === 'best');
   assert.equal(winners.length, 1);
   assert.ok(res.recommendedBuild.length >= 5, 'Should return full loadout recommendation');
+  assert.ok(res.dynamicLoadouts.plans.length >= 1);
 });
 
 test('detects strong synergy with owned augment and adds synergy explanation', () => {
@@ -52,10 +58,10 @@ test('detects strong synergy with owned augment and adds synergy explanation', (
   assert.equal(jeweled.synergies.length, 1);
   assert.equal(jeweled.synergies[0].name, '关键暴击');
   assert.match(jeweled.reason, /关键暴击/);
+  assert.equal(res.rerollAdvice.shouldReroll, false, 'Strong synergy roll should not suggest reroll');
 });
 
 test('falls back cleanly to global augment win rate when hero sample is missing/low', () => {
-  // Hero 11 (易) + 1141 (全心为你 - support augment) or any rare augment
   const res = evaluateAugmentOffers({
     heroId: '11',
     offers: [{ id: '3149', confidence: 0.95 }], // 一起抱抱
@@ -69,4 +75,77 @@ test('falls back cleanly to global augment win rate when hero sample is missing/
     assert.ok(Number.isFinite(card.globalWin));
     assert.match(card.reason, /样本偏少/);
   }
+});
+
+test('sortChampSelectPool places current selected hero first, then sorts bench by tier S->C and win_rate', () => {
+  const heroMap = new Map([
+    ['1', { id: '1', name: 'C级英雄', tier: 'C', win_rate: 0.44, winRank: 150 }],
+    ['2', { id: '2', name: 'S级英雄', tier: 'S', win_rate: 0.56, winRank: 3 }],
+    ['3', { id: '3', name: 'A级英雄', tier: 'A', win_rate: 0.53, winRank: 22 }],
+    ['4', { id: '4', name: 'B级英雄', tier: 'B', win_rate: 0.49, winRank: 80 }],
+    ['5', { id: '5', name: 'A级低一点', tier: 'A', win_rate: 0.51, winRank: 35 }],
+  ]);
+
+  // Current hero is C-tier ('1') -> must STILL be index 0!
+  const sorted = sortChampSelectPool(['4', '2', '5', '3'], '1', heroMap);
+  assert.deepEqual(
+    sorted.heroes.map((h) => h.id),
+    ['1', '2', '3', '5', '4'],
+  );
+  assert.equal(sorted.bestSwapId, '2', 'Should flag S-tier hero as best swap');
+
+  // If player swaps to S-tier hero ('2'), it becomes #1 and no swap banner needed
+  const afterSwap = sortChampSelectPool(['1', '4', '5', '3'], '2', heroMap);
+  assert.deepEqual(
+    afterSwap.heroes.map((h) => h.id),
+    ['2', '3', '5', '4', '1'],
+  );
+  assert.equal(afterSwap.bestSwapId, '');
+});
+
+test('buildDynamicLoadouts tracks bought items and marks exact next recommended item in order', () => {
+  const firstPass = buildDynamicLoadouts({
+    heroId: '11',
+    ownedIds: ['1047', '1048'],
+    boughtItems: [],
+    catalog,
+    stats,
+  });
+
+  assert.ok(firstPass.primaryPlan);
+  assert.equal(firstPass.primaryPlan.items.length, 6);
+  assert.equal(firstPass.primaryPlan.items[0].isNext, true);
+  assert.equal(firstPass.primaryPlan.items[0].bought, false);
+
+  const item1 = firstPass.primaryPlan.items[0].id;
+  const item2 = firstPass.primaryPlan.items[1].id;
+  const secondPass = buildDynamicLoadouts({
+    heroId: '11',
+    ownedIds: ['1047', '1048'],
+    boughtItems: [item1, item2],
+    catalog,
+    stats,
+  });
+
+  const slots = secondPass.primaryPlan.items;
+  assert.equal(slots[0].bought, true);
+  assert.equal(slots[1].bought, true);
+  assert.equal(slots[2].bought, false);
+  assert.equal(slots[2].isNext, true, 'Third slot should become next recommended item');
+});
+
+test('computeRerollAdvice triggers when all rolled augments have negative delta and no synergy', () => {
+  const weakAdvice = computeRerollAdvice([
+    { empty: false, hasHeroWin: true, delta: -2.4, effectiveWin: 0.48, synergies: [] },
+    { empty: false, hasHeroWin: true, delta: -3.8, effectiveWin: 0.46, synergies: [] },
+    { empty: false, hasHeroWin: true, delta: -1.9, effectiveWin: 0.49, synergies: [] },
+  ]);
+  assert.equal(weakAdvice.shouldReroll, true);
+  assert.ok(weakAdvice.reason.includes('重随'));
+
+  const goodAdvice = computeRerollAdvice([
+    { empty: false, hasHeroWin: true, delta: 2.1, effectiveWin: 0.54, synergies: [] },
+    { empty: false, hasHeroWin: true, delta: -1.5, effectiveWin: 0.49, synergies: [] },
+  ]);
+  assert.equal(goodAdvice.shouldReroll, false);
 });

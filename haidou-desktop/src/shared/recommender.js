@@ -1,6 +1,6 @@
 'use strict';
 
-// Shared synergy & recommendation engine (mirrors web v2.0 scoring logic for Electron main/overlay).
+// Shared synergy, champ-select sorting & multi-augment dynamic loadout engine.
 
 const SYNERGY_PAIRS = [
   ['1047', '1048', '关键暴击提供 50% 暴击几率，珠光护手技能暴击瞬间质变'],
@@ -87,6 +87,36 @@ const SYNERGY_PAIRS = [
 ];
 
 const RARITY_MAP = { silver: '白银', gold: '黄金', prismatic: '棱彩' };
+const TIER_ORDER = { S: 0, A: 1, B: 2, C: 3 };
+
+const EXCLUSIVE_GROUPS = [
+  ['3003', '3040'], // Archangel's Staff & Seraph's Embrace
+  ['3004', '3042'], // Manamune & Muramana
+  ['3119', '3121'], // Winter's Approach & Fimbulwinter
+  ['3033', '3036', '6694'], // Last Whisper
+  ['3053', '3156', '6673'], // Lifeline
+  ['3068', '6664'], // Immolate
+  ['3074', '3748', '6631', '6698', '226668'], // Hydra
+  ['3078', '3100', '6662', '2510'], // Spellblade
+  ['3135', '3137'], // Percent magic penetration
+  ['2526', '2530'], // Earthen Circlet & upgrade
+];
+
+const UPGRADE_EQUIVALENTS = [
+  ['3003', '3040'],
+  ['3004', '3042'],
+  ['3119', '3121'],
+  ['2526', '2530'],
+];
+
+const UPGRADED_BOOTS = new Set([
+  '3005', '3006', '3008', '3009', '3020', '3047', '3111', '3117', '3158',
+]);
+
+const SUPPORT_ITEMS = new Set([
+  '2065', '2526', '2530', '3050', '3107', '3109', '3190',
+  '3222', '3504', '4005', '6616', '6617', '6620', '6621',
+]);
 
 function pct(val) {
   return Number.isFinite(val) ? `${(val * 100).toFixed(2)}%` : '—';
@@ -97,6 +127,53 @@ function heroTier(rank, total) {
   if (rank <= Math.ceil(total * 0.3)) return 'A';
   if (rank <= Math.ceil(total * 0.65)) return 'B';
   return 'C';
+}
+
+function isExclusive(a, b) {
+  const sa = String(a);
+  const sb = String(b);
+  if (sa === sb) return true;
+  return EXCLUSIVE_GROUPS.some((g) => g.includes(sa) && g.includes(sb));
+}
+
+function itemStyle(id, metadata) {
+  const sid = String(id);
+  const types = metadata?.[sid]?.types ?? [];
+  if (SUPPORT_ITEMS.has(sid)) return 'support';
+  if (
+    types.some((t) =>
+      ['Damage', 'AttackSpeed', 'CriticalStrike', 'ArmorPenetration'].includes(t),
+    )
+  ) {
+    return 'physical';
+  }
+  if (types.includes('SpellDamage')) return 'magic';
+  if (types.some((t) => ['Armor', 'SpellBlock', 'Health'].includes(t))) return 'tank';
+  return '';
+}
+
+function preferredStyle(ids, metadata) {
+  const counts = new Map();
+  for (const id of ids) {
+    const role = itemStyle(id, metadata);
+    if (role) counts.set(role, (counts.get(role) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+}
+
+function isItemBought(itemId, boughtSet, isBootSlot = false) {
+  if (!boughtSet || !boughtSet.size) return false;
+  const sid = String(itemId);
+  if (boughtSet.has(sid)) return true;
+  if (isBootSlot) {
+    for (const b of boughtSet) {
+      if (UPGRADED_BOOTS.has(b)) return true;
+    }
+  }
+  for (const pair of UPGRADE_EQUIVALENTS) {
+    if (pair.includes(sid) && pair.some((x) => boughtSet.has(x))) return true;
+  }
+  return false;
 }
 
 function getHeroSummary(heroId, stats) {
@@ -145,53 +222,393 @@ function findOwnedSynergies(candidateId, ownedIds, catalog, stats) {
   return matches;
 }
 
-function buildRecommendedItems(heroId, bestAid, catalog, stats) {
-  if (!heroId || !stats) return [];
-  const meta = stats.item_metadata || {};
-  const coreBuilds = [...(stats.core_builds?.[heroId] || [])]
-    .map((b) => ({ ...b, wr: b.wins / b.games }))
-    .sort((a, b) => b.wr - a.wr);
-  const bestCore = coreBuilds[0]?.items || [];
+/**
+ * Sort champion-select pool:
+ *   1. Current selected hero ALWAYS first
+ *   2. Remaining bench heroes sorted by Tier (S -> A -> B -> C), then win_rate desc
+ * Also flags bestSwapId if another bench hero has strictly higher win_rate than current hero.
+ */
+function sortChampSelectPool(poolIds, currentHeroId, heroMap) {
+  const curId = String(currentHeroId || '');
+  const uniqueIds = [...new Set([curId, ...(poolIds || []).map(String)].filter(Boolean))];
+  const heroes = uniqueIds
+    .map((id) => (heroMap instanceof Map ? heroMap.get(id) : heroMap?.[id]))
+    .filter(Boolean);
 
-  const measured = bestAid ? stats.hero_augment_items?.[heroId]?.[bestAid] : null;
-  const measuredItems = [...(measured?.items || [])]
-    .map((i) => ({ ...i, wr: i.wins / i.games }))
-    .sort((a, b) => b.wr - a.wr);
-  const featuredId = measuredItems[0]?.item ? String(measuredItems[0].item) : null;
+  heroes.sort((a, b) => {
+    const aCur = a.id === curId ? 0 : 1;
+    const bCur = b.id === curId ? 0 : 1;
+    if (aCur !== bCur) return aCur - bCur;
+    const ta = TIER_ORDER[a.tier] ?? 9;
+    const tb = TIER_ORDER[b.tier] ?? 9;
+    if (ta !== tb) return ta - tb;
+    return (b.win_rate ?? 0) - (a.win_rate ?? 0) || (a.winRank ?? 999) - (b.winRank ?? 999);
+  });
 
-  const opts = stats.build_options?.[heroId];
-  const boots = opts?.boots?.[0] ? String(opts.boots[0]) : null;
-  const maxNonBoots = boots ? 5 : 6;
-  const result = [];
-  const seen = new Set();
+  const currentHero = heroes.find((h) => h.id === curId) || null;
+  const highestWinHero = [...heroes].sort((a, b) => (b.win_rate ?? 0) - (a.win_rate ?? 0))[0] || null;
+  const bestSwapId =
+    highestWinHero &&
+    highestWinHero.id !== curId &&
+    (!currentHero || (highestWinHero.win_rate ?? 0) > (currentHero.win_rate ?? 0) + 0.005)
+      ? highestWinHero.id
+      : '';
 
-  const pushItem = (id, label) => {
-    const sid = String(id);
-    if (!meta[sid] || seen.has(sid) || result.length >= maxNonBoots) return;
-    seen.add(sid);
-    result.push({ id: sid, name: meta[sid].name, icon: meta[sid].icon, label });
+  return {
+    heroes,
+    currentHeroId: curId,
+    bestSwapId,
   };
+}
 
-  if (featuredId) pushItem(featuredId, '联动首件');
-  for (const cid of bestCore) pushItem(cid, cid === featuredId ? '联动核心' : '核心');
-  for (const eid of opts?.equipment || []) pushItem(eid, '补位');
-  if (boots && result.length) {
-    result.splice(1, 0, {
-      id: boots,
-      name: meta[boots]?.name || boots,
-      icon: meta[boots]?.icon || '',
-      label: '鞋子',
-    });
+/**
+ * Aggregate item affinities across ALL active augments (1..4 owned augments, or optional preview augment).
+ */
+function collectAugmentItemAffinities(heroId, augmentIds, catalog, stats) {
+  const sid = String(heroId || '');
+  const heroWin = stats?.heroes?.[sid]?.win_rate ?? 0.5;
+  const meta = stats?.item_metadata || {};
+  const byItem = new Map();
+
+  const list = [...new Set((augmentIds || []).map(String).filter(Boolean))];
+  for (let idx = 0; idx < list.length; idx++) {
+    const aid = list[idx];
+    const augCard = getAugmentCard(aid, catalog, stats);
+    const measured = stats?.hero_augment_items?.[sid]?.[aid];
+    if (!measured || !Array.isArray(measured.items)) continue;
+
+    for (const row of measured.items) {
+      const itemId = String(row.item || '');
+      if (!itemId || !meta[itemId] || !row.games || row.games < 100) continue;
+      if (row.low_sample && row.games < 500) continue;
+
+      const wr = row.wins / row.games;
+      const ctrlWr =
+        row.control?.games > 0 ? row.control.wins / row.control.games : heroWin;
+      const lift = wr - ctrlWr;
+      const sampleBonus = Math.min(0.03, Math.log10(Math.max(10, row.games)) * 0.0075);
+      const itemScore = (wr - 0.5) * 1.1 + lift * 1.7 + sampleBonus;
+
+      const prev = byItem.get(itemId) || {
+        itemId,
+        score: 0,
+        bestWr: 0,
+        bestLift: -1,
+        augments: [],
+      };
+      prev.score += Math.max(0.02, itemScore + 0.12);
+      if (wr > prev.bestWr) prev.bestWr = wr;
+      if (lift > prev.bestLift) prev.bestLift = lift;
+      prev.augments.push({
+        id: aid,
+        name: augCard?.name || aid,
+        rarity: augCard?.rarity || '',
+        wr,
+        lift,
+      });
+      byItem.set(itemId, prev);
+    }
   }
-  return result;
+
+  return [...byItem.values()].sort(
+    (a, b) => b.score - a.score || b.bestWr - a.bestWr,
+  );
+}
+
+/**
+ * Build ordered 6-slot loadout plans adapting dynamically to ALL owned augments (0..4) + live bought items.
+ */
+function buildDynamicLoadouts({
+  heroId,
+  ownedIds = [],
+  candidateAid = '',
+  boughtItems = [],
+  catalog,
+  stats,
+  maxPlans = 3,
+}) {
+  const sid = String(heroId || '');
+  if (!sid || !stats?.heroes?.[sid]) {
+    return { heroId: sid, ownedAugments: [], plans: [], primaryPlan: null };
+  }
+
+  const meta = stats.item_metadata || {};
+  const opts = stats.build_options?.[sid] || {};
+  const bootsId = opts.boots?.[0] ? String(opts.boots[0]) : null;
+  const maxNonBoots = bootsId ? 5 : 6;
+  const boughtSet = new Set((boughtItems || []).map(String).filter(Boolean));
+
+  const cleanOwned = [...new Set((ownedIds || []).map(String).filter(Boolean))];
+  const ownedCards = cleanOwned.map((id) => getAugmentCard(id, catalog, stats)).filter(Boolean);
+
+  // Use owned augments as primary driver; if none owned yet, allow previewing candidateAid
+  const activeAugIds = cleanOwned.length
+    ? cleanOwned
+    : candidateAid
+      ? [String(candidateAid)]
+      : [];
+  const isPreviewOnly = !cleanOwned.length && Boolean(candidateAid);
+
+  const affinities = collectAugmentItemAffinities(sid, activeAugIds, catalog, stats);
+  const affinityMap = new Map(affinities.map((a) => [a.itemId, a]));
+  const topSynergy = affinities[0] || null;
+  const topStyle = topSynergy ? itemStyle(topSynergy.itemId, meta) : '';
+
+  // Score and sort core_builds (which preserve official ordered 3-item sequences)
+  const rawCores = [...(stats.core_builds?.[sid] || [])]
+    .filter((b) => Array.isArray(b.items) && b.items.length > 0 && b.games > 0)
+    .map((b) => {
+      const wr = b.wins / b.games;
+      const coreIds = b.items.map(String);
+      let fitBonus = 0;
+      const matchedAugNames = new Set();
+
+      for (const cid of coreIds) {
+        const aff = affinityMap.get(cid);
+        if (aff) {
+          fitBonus += 0.024 + Math.min(0.04, aff.score * 0.08);
+          for (const aug of aff.augments) matchedAugNames.add(aug.name);
+        }
+      }
+      if (topStyle) {
+        const coreStyle = preferredStyle(coreIds, meta);
+        if (coreStyle === topStyle) fitBonus += 0.015;
+        else if (
+          (topStyle === 'magic' && coreStyle === 'physical') ||
+          (topStyle === 'physical' && coreStyle === 'magic')
+        ) {
+          fitBonus -= 0.025;
+        }
+      }
+
+      return {
+        ...b,
+        items: coreIds,
+        wr,
+        fitBonus,
+        totalScore: wr + fitBonus,
+        matchedAugNames: [...matchedAugNames],
+      };
+    })
+    .sort((a, b) => b.totalScore - a.totalScore || b.wr - a.wr);
+
+  const selectedCores = (rawCores.length ? rawCores : [null]).slice(0, maxPlans);
+
+  const plans = selectedCores.map((coreBuild, planIdx) => {
+    const coreIds = coreBuild?.items || [];
+    const entries = [];
+    const matchedAugSet = new Set();
+
+    const canAdd = (itemId) => {
+      const idStr = String(itemId);
+      if (!meta[idStr] || entries.length >= maxNonBoots) return false;
+      return !entries.some((e) => isExclusive(e.id, idStr));
+    };
+
+    const pushEntry = (itemId, baseLabel) => {
+      const idStr = String(itemId);
+      if (!canAdd(idStr)) return false;
+      const aff = affinityMap.get(idStr);
+      const synergyAugments = aff ? aff.augments : [];
+      for (const aug of synergyAugments) matchedAugSet.add(aug.name);
+      entries.push({
+        id: idStr,
+        name: meta[idStr].name,
+        icon: meta[idStr].icon || '',
+        label: baseLabel,
+        synergyAugments,
+        isBoot: false,
+      });
+      return true;
+    };
+
+    const coreStyle = preferredStyle(coreIds, meta);
+    const planSynergyFirst =
+      planIdx === 0 &&
+      topSynergy &&
+      !(
+        topStyle &&
+        coreStyle &&
+        ((topStyle === 'magic' && coreStyle === 'physical') ||
+          (topStyle === 'physical' && coreStyle === 'magic')) &&
+        coreBuild?.fitBonus <= 0
+      )
+        ? topSynergy
+        : null;
+
+    // 1. Place highest-affinity augment synergy item first on primary plan
+    if (planSynergyFirst) {
+      const inCore = coreIds.includes(planSynergyFirst.itemId);
+      pushEntry(planSynergyFirst.itemId, inCore ? '联动首件' : '海克斯首件');
+    }
+
+    // 2. Follow ordered core 3-item sequence
+    for (const cid of coreIds) {
+      if (
+        planSynergyFirst &&
+        cid !== planSynergyFirst.itemId &&
+        isExclusive(cid, planSynergyFirst.itemId)
+      ) {
+        continue;
+      }
+      const cStyle = itemStyle(cid, meta);
+      if (
+        planSynergyFirst &&
+        ((topStyle === 'magic' && cStyle === 'physical') ||
+          (topStyle === 'physical' && cStyle === 'magic'))
+      ) {
+        continue;
+      }
+      const hasAff = affinityMap.has(cid);
+      pushEntry(cid, hasAff ? '联动核心' : '核心');
+    }
+
+    // 3. Add remaining compatible augment-synergy items (e.g. from 2nd/3rd/4th owned augments)
+    const activeStyle =
+      (planSynergyFirst ? topStyle : '') || coreStyle || preferredStyle(opts.equipment?.slice(0, 5) || [], meta);
+
+    for (const aff of affinities) {
+      const aStyle = itemStyle(aff.itemId, meta);
+      if (
+        activeStyle &&
+        ((activeStyle === 'magic' && aStyle === 'physical') ||
+          (activeStyle === 'physical' && aStyle === 'magic'))
+      ) {
+        continue;
+      }
+      pushEntry(aff.itemId, '海克斯联动');
+    }
+
+    // 4. Fill remaining slots by style match then general build_options
+    const equipment = (opts.equipment || []).map(String);
+    for (const eid of equipment) {
+      if (activeStyle && itemStyle(eid, meta) === activeStyle) {
+        pushEntry(eid, '补位');
+      }
+    }
+    for (const eid of equipment) {
+      pushEntry(eid, '补位');
+    }
+
+    // 5. Insert boots at slot #2 (standard ARAM purchase order: 1st core -> Boots -> 2nd core...)
+    if (bootsId && meta[bootsId] && entries.length) {
+      entries.splice(1, 0, {
+        id: bootsId,
+        name: meta[bootsId].name,
+        icon: meta[bootsId].icon || '',
+        label: '鞋子',
+        synergyAugments: [],
+        isBoot: true,
+      });
+    }
+
+    // 6. Assign purchase order labels + bought / next-item flags
+    let nonBootOrder = 0;
+    let nextAssigned = false;
+    const orderedItems = entries.map((item, idx) => {
+      if (!item.isBoot) nonBootOrder += 1;
+      const bought = isItemBought(item.id, boughtSet, item.isBoot);
+      let isNext = false;
+      if (!bought && !nextAssigned) {
+        isNext = true;
+        nextAssigned = true;
+      }
+      return {
+        ...item,
+        slotOrder: idx + 1,
+        orderLabel: item.isBoot ? '鞋子' : `第${nonBootOrder}件`,
+        bought,
+        isNext,
+      };
+    });
+
+    const matchedAugments = [...matchedAugSet];
+    let title = planIdx === 0 ? '★ 国服最优出装顺序' : `备选顺序 ${planIdx}`;
+    let summary = '基于当前版本国服核心三件套胜率与流派顺序生成';
+    if (planIdx === 0 && matchedAugments.length) {
+      title = isPreviewOnly ? '★ 首选海克斯联动顺序' : '★ 已适配本局海克斯 · 最优顺序';
+      const augNames = matchedAugments.slice(0, 3).join(' + ');
+      const topItemNames = orderedItems
+        .filter((it) => it.synergyAugments.length)
+        .slice(0, 2)
+        .map((it) => it.name)
+        .join('、');
+      summary = `已结合【${augNames}】动态调优顺序，优先成型 ${topItemNames || orderedItems[0]?.name || ''}`;
+    } else if (planIdx === 0 && ownedCards.length) {
+      title = '★ 本局最优出装顺序';
+      summary = `已选【${ownedCards.map((c) => c.name).join(' + ')}】，当前海克斯偏通用增益，沿用最高胜率核心顺序`;
+    }
+
+    return {
+      id: `plan-${planIdx}`,
+      title,
+      summary,
+      coreWinRate: coreBuild?.wr ?? null,
+      matchedAugments,
+      items: orderedItems,
+    };
+  });
+
+  return {
+    heroId: sid,
+    ownedAugments: ownedCards,
+    isPreviewOnly,
+    plans,
+    primaryPlan: plans[0] || null,
+  };
+}
+
+/**
+ * Determine whether the current 3-offer roll is weak enough to advise rerolling.
+ */
+function computeRerollAdvice(evaluatedOffers) {
+  const filled = (evaluatedOffers || []).filter((o) => o && !o.empty);
+  if (filled.length < 2) {
+    return { shouldReroll: false, reason: '', severity: 'none' };
+  }
+  const hasAnySynergy = filled.some((o) => o.synergies && o.synergies.length > 0);
+  if (hasAnySynergy) {
+    return { shouldReroll: false, reason: '', severity: 'none' };
+  }
+
+  const withDelta = filled.filter((o) => o.hasHeroWin && Number.isFinite(o.delta));
+  if (withDelta.length >= 2 && withDelta.every((o) => o.delta < 0)) {
+    const bestDelta = Math.max(...withDelta.map((o) => o.delta));
+    if (bestDelta <= -0.8) {
+      return {
+        shouldReroll: true,
+        severity: bestDelta <= -2.0 ? 'high' : 'medium',
+        reason: `本轮 ${withDelta.length} 项相对胜差均为负（最高仅 ${bestDelta.toFixed(2)}%），建议刷新重随`,
+      };
+    }
+  }
+
+  const withWin = filled.filter((o) => Number.isFinite(o.effectiveWin));
+  if (withWin.length >= 2 && withWin.every((o) => o.effectiveWin < 0.48)) {
+    const bestWin = Math.max(...withWin.map((o) => o.effectiveWin));
+    return {
+      shouldReroll: true,
+      severity: 'medium',
+      reason: `本轮最高胜率仅 ${pct(bestWin)} 且无已选联动，建议刷新重随`,
+    };
+  }
+
+  return { shouldReroll: false, reason: '', severity: 'none' };
 }
 
 /**
  * Evaluate 1..4 detected augments for the active hero + owned augments.
  */
-function evaluateAugmentOffers({ heroId, offers, ownedIds = [], catalog, stats }) {
+function evaluateAugmentOffers({
+  heroId,
+  offers,
+  ownedIds = [],
+  boughtItems = [],
+  catalog,
+  stats,
+}) {
   const hero = getHeroSummary(heroId, stats);
-  const evaluated = offers.map((offer, slotIndex) => {
+  const evaluated = (offers || []).map((offer, slotIndex) => {
     if (!offer?.id) return { slotIndex, empty: true };
     const card = getAugmentCard(offer.id, catalog, stats);
     if (!card) return { slotIndex, empty: true };
@@ -260,18 +677,34 @@ function evaluateAugmentOffers({ heroId, offers, ownedIds = [], catalog, stats }
     item.reason = parts.join('；');
   }
 
+  const rerollAdvice = computeRerollAdvice(evaluated);
+  const dynamicLoadouts = buildDynamicLoadouts({
+    heroId: hero?.id,
+    ownedIds,
+    candidateAid: bestId,
+    boughtItems,
+    catalog,
+    stats,
+  });
+
   return {
     hero,
     offers: evaluated,
     bestOfferId: bestId,
-    recommendedBuild: buildRecommendedItems(hero?.id, bestId, catalog, stats),
+    rerollAdvice,
+    dynamicLoadouts,
+    recommendedBuild: dynamicLoadouts.primaryPlan?.items || [],
   };
 }
 
 module.exports = {
   SYNERGY_PAIRS,
+  TIER_ORDER,
   getHeroSummary,
   getAugmentCard,
   findOwnedSynergies,
+  sortChampSelectPool,
+  buildDynamicLoadouts,
+  computeRerollAdvice,
   evaluateAugmentOffers,
 };

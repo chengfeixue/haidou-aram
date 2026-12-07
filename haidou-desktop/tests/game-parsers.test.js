@@ -178,3 +178,30 @@ test('matches riotIdGameName/tagLine and never falls back to a random teammate i
   );
   assert.equal(unmatched.heroId, '');
 });
+
+
+test('probes forward-compatible augments from Live Client Data 2999 when present', () => {
+  const mockLiveWithAugs = {
+    activePlayer: {
+      riotId: 'Player#CN1',
+      summonerName: 'Player',
+      level: 14,
+      augments: [{ id: 1047 }, { augmentId: 1048 }],
+    },
+    allPlayers: [
+      {
+        riotId: 'Player#CN1',
+        summonerName: 'Player',
+        rawChampionName: 'game_character_displayname_MasterYi',
+        championName: '易',
+        items: [{ itemID: 6676 }],
+      },
+    ],
+    gameData: {
+      gameMode: 'KIWI',
+      gameTime: 410,
+    },
+  };
+  const parsed = parseLiveGameData(mockLiveWithAugs, stats.heroes);
+  assert.deepEqual(parsed.liveAugments, ['1047', '1048']);
+});
