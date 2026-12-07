@@ -85,7 +85,13 @@ const state = {
   // Catalog sub-view
   catalogTab: 'list',
   archetype: SYNERGY_ARCHETYPES[0].id,
-  // Helper sub-view
+  // Black Tech & Meta Red/Black Lists (#combos)
+  comboTab: 'gods', // 'gods' | 'redblack' | 'archetypes'
+  comboSort: 'delta', // 'delta' | 'win_rate'
+  comboRarity: '',
+  comboRole: '',
+  trapRarity: '',
+  // Helper sub-view (legacy fallback)
   helperTab: 'pick',
   pickerHeroQuery: '',
   pickerAugQuery: '',
@@ -204,7 +210,7 @@ function showDownload() {
       </div>
       <h1>海斗图谱 Windows PC 实时助手客户端</h1>
       <p class="dl-lead">
-        专为海克斯大乱斗打造的开源桌面伴侣：选人阶段自动读取 2~3 张候选英雄卡牌并弹出顶部胜率浮条，对局内按 <kbd>F8</kbd> 或自动本地 OCR 40ms 识别海克斯三选一与强联动，无需切屏查表。
+        专为海克斯大乱斗打造的开源桌面伴侣：选人当前选中置顶并实时同步推荐出装，内置战绩复盘与 10 人开黑车队识别，局内自动追踪已选海克斯并按适配海克斯动态重排最优 6 格出装顺序。
       </p>
       <div class="dl-actions">
         <a class="dl-btn dl-btn-primary" href="${esc(setupHref)}" target="_blank" rel="noreferrer"${isDirectSetup ? ' download' : ''}>
@@ -230,20 +236,20 @@ function showDownload() {
 
     <section class="dl-feature-grid">
       <article class="dl-feature-card">
-        <strong>选人 2~3 张英雄卡牌秒出胜率</strong>
-        <p>通过本地只读 LCU 接口实时读取首次发卡的 2~3 位候选英雄与公共备选池，屏幕顶部自动弹出透明胜率浮条，直接标出 S/A 梯队与首选拿取。</p>
+        <strong>选人置顶与实时出装联动</strong>
+        <p>通过本地只读 LCU 接口自动捕获初始 2~3 张英雄卡牌与备选池，当前选中固定排首位、其余按 S→C 等级排序，下方直接展开 6 格推荐出装与核心海克斯，换英雄即刻刷新。</p>
       </article>
       <article class="dl-feature-card">
-        <strong>局内 40ms 本地 OCR 悬浮推荐</strong>
-        <p>内置 Windows 系统原生 WinRT 离线 OCR 引擎与 282 项模糊纠错，自动按当前英雄组合胜率、相对胜差与已选海克斯强联动推荐首选。</p>
+        <strong>战绩复盘与 10 人开黑识别</strong>
+        <p>免 API Key 拉取自己或任意玩家近 20 场战绩与海克斯选取，自动生成海斗复盘看板（本命英雄、本命海克斯、搭子红黑榜），展开单场自动识别红蓝双方所有开黑车队。</p>
       </article>
       <article class="dl-feature-card">
-        <strong>100% 零注入安全只读架构</strong>
-        <p>不修改游戏客户端文件、不读取游戏内存、不模拟鼠标键盘。悬浮窗采用原生 WS_EX_TRANSPARENT 鼠标穿透，绝不遮挡团战与选卡点击。</p>
+        <strong>海克斯自动追踪 & 动态最优出装</strong>
+        <p>支持 3 卡与 4 卡传送门离线 OCR 与重随提醒，选卡关闭后零钩子自动同步已选海克斯，综合全部已选海克斯实时重算第 1→6 件最优出装顺序并标记已购与下一件。</p>
       </article>
       <article class="dl-feature-card">
-        <strong>内置数据同步 + 在线检测更新</strong>
-        <p>自动同步最新国服胜率快照（3,500 万+ 有效场次），客户端内置「检测更新」与一键下载安装，始终保持最新版本。</p>
+        <strong>极简悬浮窗 & 一键在线升级</strong>
+        <p>100% 零内存注入，三选一仅在卡顶浮出 1~2 行极简胜率与联动徽章，绝不遮挡画面；内置国服 3,585 万场数据热同步与 GitHub Releases 一键下载更新。</p>
       </article>
     </section>
 
@@ -1456,6 +1462,368 @@ function showHelperDraft(current, heroMap) {
     </div>`;
 }
 
+function buildGodCombos(current) {
+  const heroMap = getHeroMap();
+  const list = [];
+  for (const [heroId, augMap] of Object.entries(current.hero_augments || {})) {
+    const hero = heroMap.get(String(heroId));
+    if (!hero || !Number.isFinite(hero.win_rate)) continue;
+    for (const [aid, row] of Object.entries(augMap || {})) {
+      if (row.low_sample || !Number.isFinite(row.win_rate) || (row.games || 0) < 3000) continue;
+      const aug = catalogAugment(aid);
+      if (!aug) continue;
+      const delta = (row.win_rate - hero.win_rate) * 100;
+      const measured = current.hero_augment_items?.[heroId]?.[aid]?.items || [];
+      const topItemRow = [...measured]
+        .filter((x) => x.games >= 1000 && !x.low_sample)
+        .sort((a, b) => b.wins / b.games - a.wins / a.games)[0];
+      const topItem = topItemRow ? current.item_metadata?.[String(topItemRow.item)] : null;
+      list.push({
+        hero,
+        aug,
+        winRate: row.win_rate,
+        delta,
+        pick: row.pick,
+        games: row.games,
+        topItem,
+      });
+    }
+  }
+  return list;
+}
+
+function showCombosGods(current) {
+  const allCombos = buildGodCombos(current);
+  const filtered = allCombos
+    .filter(
+      (c) =>
+        (!state.comboRarity || c.aug.rarity === state.comboRarity) &&
+        (!state.comboRole || c.hero.roles?.includes(state.comboRole)),
+    )
+    .sort((a, b) =>
+      state.comboSort === 'win_rate'
+        ? b.winRate - a.winRate || b.delta - a.delta
+        : b.delta - a.delta || b.winRate - a.winRate,
+    )
+    .slice(0, 30);
+
+  return `
+    <div class="combo-filter-bar">
+      <div class="pill-group" role="group" aria-label="排序维度">
+        <button type="button" class="pill" data-action="combo-sort" data-id="delta" aria-pressed="${state.comboSort === 'delta'}">质变胜差暴涨最高</button>
+        <button type="button" class="pill" data-action="combo-sort" data-id="win_rate" aria-pressed="${state.comboSort === 'win_rate'}">绝对胜率天花板</button>
+      </div>
+      <div class="pill-group" role="group" aria-label="海克斯稀有度">
+        ${['', '棱彩', '黄金', '白银']
+          .map(
+            (r) =>
+              `<button type="button" class="pill" data-action="combo-rarity" data-id="${r}" aria-pressed="${state.comboRarity === r}">${r || '全部稀有度'}</button>`,
+          )
+          .join('')}
+      </div>
+      <div class="pill-group" role="group" aria-label="英雄职业">
+        ${[['', '全职业'], ...Object.entries(heroRoles)]
+          .map(
+            ([id, label]) =>
+              `<button type="button" class="pill" data-action="combo-role" data-id="${id}" aria-pressed="${state.comboRole === id}">${label}</button>`,
+          )
+          .join('')}
+      </div>
+    </div>
+
+    <div class="god-combo-grid">
+      ${
+        filtered.length
+          ? filtered
+              .map((c, i) => {
+                const rCls = rarityStyles[c.aug.rarity] || 'silver';
+                return `<a class="god-combo-card rarity-${rCls}" href="#hero/${c.hero.id}">
+                  <div class="god-combo-top">
+                    <span class="god-rank${i < 3 ? ' is-top' : ''}">#${i + 1}</span>
+                    ${rarityBadge(c.aug.rarity)}
+                    <span class="god-delta num-win">${c.delta >= 0 ? '+' : ''}${c.delta.toFixed(2)}% 胜差</span>
+                  </div>
+                  <div class="god-pair-row">
+                    <div class="god-entity">
+                      ${picture(c.hero.icon, 'god-hero-img', 'lazy')}
+                      <div class="god-entity-meta">
+                        <strong>${esc(c.hero.name)}</strong>
+                        <small>${c.hero.tier}级 · 均值 ${pct(c.hero.win_rate)}</small>
+                      </div>
+                    </div>
+                    <span class="god-times">×</span>
+                    <div class="god-entity">
+                      ${picture(c.aug.icon, `god-aug-img aug-tone-${rCls}`, 'lazy')}
+                      <div class="god-entity-meta">
+                        <strong>${esc(c.aug.name)}</strong>
+                        <small>${count(c.games)} 局样本</small>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="god-combo-foot">
+                    <div class="god-wr-box">
+                      <span class="muted">组合胜率</span>
+                      <strong class="num-win">${pct(c.winRate)}</strong>
+                    </div>
+                    ${
+                      c.topItem
+                        ? `<div class="god-item-hint" title="联动高胜率首件：${esc(c.topItem.name)}">
+                            ${picture(c.topItem.icon, 'god-item-img', 'lazy')}
+                            <span>搭 ${esc(c.topItem.name)}</span>
+                          </div>`
+                        : `<span class="muted" style="font-size:0.76rem">查看出装与详情 →</span>`
+                    }
+                  </div>
+                </a>`;
+              })
+              .join('')
+          : empty('当前筛选条件下暂无达标大样本组合，试试放宽职业或稀有度。')
+      }
+    </div>`;
+}
+
+function showCombosRedBlack(current) {
+  const heroes = getAllRankedHeroes();
+  const withDelta = heroes.filter((h) => Number.isFinite(h.deltaWin));
+  const risers = [...withDelta].sort((a, b) => b.deltaWin - a.deltaWin).slice(0, 10);
+  const fallers = [...withDelta].sort((a, b) => a.deltaWin - b.deltaWin).slice(0, 10);
+
+  const augList = Object.keys(catalog?.augments || {})
+    .map(catalogAugment)
+    .filter(
+      (a) =>
+        a &&
+        a.stats &&
+        (a.stats.games || 0) >= 20000 &&
+        Number.isFinite(a.stats.win_rate) &&
+        (!state.trapRarity || a.rarity === state.trapRarity),
+    );
+  const topAugs = [...augList].sort((a, b) => b.stats.win_rate - a.stats.win_rate).slice(0, 8);
+  const trapAugs = [...augList].sort((a, b) => a.stats.win_rate - b.stats.win_rate).slice(0, 8);
+
+  const renderHeroMoveList = (rows, isRise) =>
+    rows
+      .map((h, i) => {
+        const dPct = (h.deltaWin * 100).toFixed(2);
+        return `<a class="rb-row" href="#hero/${h.id}">
+          <span class="rb-rank">${i + 1}</span>
+          ${picture(h.icon, 'rb-avatar', 'lazy')}
+          <span class="rb-info">
+            <strong>${esc(h.name)} ${tierBadge(h.tier, h.winRank)}</strong>
+            <small>当前胜率 ${pct(h.win_rate)} · 登场 ${pct(h.appearance)}</small>
+          </span>
+          <strong class="${isRise ? 'num-win' : 'num-loss'} rb-delta">${isRise ? '+' : ''}${dPct}%</strong>
+        </a>`;
+      })
+      .join('');
+
+  const renderAugRankList = (rows, isGood) =>
+    rows
+      .map((a, i) => {
+        const rCls = rarityStyles[a.rarity] || 'silver';
+        return `<a class="rb-row" href="#augments/${a.id}">
+          <span class="rb-rank">${i + 1}</span>
+          ${picture(a.icon, `rb-avatar aug-tone-${rCls}`, 'lazy')}
+          <span class="rb-info">
+            <strong>${esc(a.name)} ${rarityBadge(a.rarity)}</strong>
+            <small>全服 ${count(a.stats.games)} 人次样本</small>
+          </span>
+          <strong class="${isGood ? 'num-win' : 'num-loss'} rb-delta">${pct(a.stats.win_rate)}</strong>
+        </a>`;
+      })
+      .join('');
+
+  return `
+    <div class="rb-section-grid">
+      <div class="rb-panel is-red">
+        <div class="rb-panel-head">
+          <div>
+            <h3>版本飙升红榜 Top 10</h3>
+            <p class="fine">对比上期常规样本胜率涨幅最大，吃满当前版本红利</p>
+          </div>
+          <span class="rb-tag is-rise">红榜推荐</span>
+        </div>
+        <div class="rb-list">${risers.length ? renderHeroMoveList(risers, true) : empty('暂无上期对比数据')}</div>
+      </div>
+
+      <div class="rb-panel is-black">
+        <div class="rb-panel-head">
+          <div>
+            <h3>版本暴跌黑榜 Top 10</h3>
+            <p class="fine">对比上期胜率跌幅最大，备选池遇到建议慎选或换人</p>
+          </div>
+          <span class="rb-tag is-fall">黑榜预警</span>
+        </div>
+        <div class="rb-list">${fallers.length ? renderHeroMoveList(fallers, false) : empty('暂无上期对比数据')}</div>
+      </div>
+    </div>
+
+    <div class="combo-filter-bar" style="margin-top:6px">
+      <strong style="font-size:0.9rem;color:var(--text-soft)">全服通用海克斯红黑榜筛选：</strong>
+      <div class="pill-group">
+        ${['', '棱彩', '黄金', '白银']
+          .map(
+            (r) =>
+              `<button type="button" class="pill" data-action="trap-rarity" data-id="${r}" aria-pressed="${state.trapRarity === r}">${r || '全部稀有度'}</button>`,
+          )
+          .join('')}
+      </div>
+    </div>
+
+    <div class="rb-section-grid">
+      <div class="rb-panel is-red">
+        <div class="rb-panel-head">
+          <div>
+            <h3>全服万金油神卡 Top 8</h3>
+            <p class="fine">跨英雄泛用胜率最高的强势海克斯，不知道选啥时无脑拿</p>
+          </div>
+          <span class="rb-tag is-rise">高胜率</span>
+        </div>
+        <div class="rb-list">${renderAugRankList(topAugs, true)}</div>
+      </div>
+
+      <div class="rb-panel is-black">
+        <div class="rb-panel-head">
+          <div>
+            <h3>全服避坑陷阱海克斯 Top 8</h3>
+            <p class="fine">大样本下全服胜率垫底，看着爽但实际容易掉胜率</p>
+          </div>
+          <span class="rb-tag is-fall">慎选避坑</span>
+        </div>
+        <div class="rb-list">${renderAugRankList(trapAugs, false)}</div>
+      </div>
+    </div>`;
+}
+
+function showCombosArchetypes(current) {
+  const active =
+    SYNERGY_ARCHETYPES.find((a) => a.id === state.archetype) ?? SYNERGY_ARCHETYPES[0];
+  const pairList = archetypePairs(active, eligibleSynergyCard);
+
+  // Auto-derive top 6 fitting heroes for this archetype from its included augments
+  const archAugIds = new Set();
+  for (const p of pairList) {
+    archAugIds.add(String(p.a.id));
+    archAugIds.add(String(p.b.id));
+  }
+  const heroMap = getHeroMap();
+  const heroScores = [];
+  for (const [hid, augMap] of Object.entries(current.hero_augments || {})) {
+    const hero = heroMap.get(String(hid));
+    if (!hero) continue;
+    let hits = 0;
+    let scoreSum = 0;
+    let bestWr = 0;
+    for (const aid of archAugIds) {
+      const r = augMap[aid];
+      if (!r || r.low_sample || !Number.isFinite(r.win_rate)) continue;
+      hits += 1;
+      scoreSum += (r.win_rate - hero.win_rate) * 100 + r.pick * 35;
+      if (r.win_rate > bestWr) bestWr = r.win_rate;
+    }
+    if (hits >= 2) {
+      heroScores.push({ hero, hits, score: scoreSum / hits + hits * 0.8, bestWr });
+    }
+  }
+  const topArchetypeHeroes = heroScores.sort((a, b) => b.score - a.score).slice(0, 6);
+
+  return `
+    <div class="archetype-bar" role="tablist" aria-label="七大强联动流派">
+      ${SYNERGY_ARCHETYPES.map(
+        (arch) =>
+          `<button type="button" class="pill" data-action="select-archetype" data-id="${arch.id}" aria-pressed="${arch.id === active.id}">${esc(arch.name)}</button>`,
+      ).join('')}
+    </div>
+
+    <div class="archetype-hero-banner">
+      <div>
+        <h2>${esc(active.name)}</h2>
+        <p class="fine">${esc(active.tagline)} · 当前版本收录 ${pairList.length} 组高胜率强联动</p>
+      </div>
+      ${
+        topArchetypeHeroes.length
+          ? `<div class="arch-fit-heroes">
+              <span class="fine">最契合英雄：</span>
+              ${topArchetypeHeroes
+                .map(
+                  ({ hero, bestWr }) => `<a class="arch-hero-chip" href="#hero/${hero.id}">
+                    ${picture(hero.icon, 'arch-hero-img', 'lazy')}
+                    <span>${esc(hero.name)}</span>
+                    <strong class="num-win">${pct(bestWr)}</strong>
+                  </a>`,
+                )
+                .join('')}
+            </div>`
+          : ''
+      }
+    </div>
+
+    ${
+      pairList.length
+        ? `<div class="grid grid-2">${pairList
+            .map(
+              ({ a, b, reason }) => `<article class="card pair-card">
+                <div class="pair-header">
+                  <a class="pair-node rarity-${rarityStyles[a.rarity] ?? 'unknown'}" href="#augments/${a.id}">
+                    ${picture(a.icon, `aug-tone-${rarityStyles[a.rarity] ?? 'silver'}`, 'lazy')}
+                    <span class="pair-node-info">
+                      <strong>${esc(a.name)}</strong>
+                      ${rarityBadge(a.rarity)}
+                    </span>
+                  </a>
+                  <span class="pair-plus" aria-hidden="true">+</span>
+                  <a class="pair-node rarity-${rarityStyles[b.rarity] ?? 'unknown'}" href="#augments/${b.id}">
+                    ${picture(b.icon, `aug-tone-${rarityStyles[b.rarity] ?? 'silver'}`, 'lazy')}
+                    <span class="pair-node-info">
+                      <strong>${esc(b.name)}</strong>
+                      ${rarityBadge(b.rarity)}
+                    </span>
+                  </a>
+                </div>
+                <p class="card-description">${esc(reason)}</p>
+              </article>`,
+            )
+            .join('')}</div>`
+        : empty('当前版本该流派暂无已验证联动。')
+    }`;
+}
+
+function showCombos() {
+  const current = activeStats();
+  const sampleText = current?.matches ? `${Math.round(current.matches / 10000)} 万场` : '最新';
+  return `<section class="page" aria-labelledby="combos-title">
+    <div class="helper-mode-bar">
+      <div class="page-title-group">
+        <h1 id="combos-title">黑科技与版本红黑榜</h1>
+        <p class="page-subtitle">基于国服 ${sampleText}有效样本，实时挖掘质变级「英雄 × 海克斯」天花板、版本红黑榜与七大流派</p>
+      </div>
+      <div class="segmented-switch" role="group" aria-label="黑科技板块切换">
+        <button type="button" class="segment" data-action="combo-tab" data-id="gods" aria-pressed="${state.comboTab === 'gods'}">神级质变榜</button>
+        <button type="button" class="segment" data-action="combo-tab" data-id="redblack" aria-pressed="${state.comboTab === 'redblack'}">版本红黑榜</button>
+        <button type="button" class="segment" data-action="combo-tab" data-id="archetypes" aria-pressed="${state.comboTab === 'archetypes'}">七大联动流派</button>
+      </div>
+    </div>
+
+    ${
+      current
+        ? state.comboTab === 'redblack'
+          ? showCombosRedBlack(current)
+          : state.comboTab === 'archetypes'
+            ? showCombosArchetypes(current)
+            : showCombosGods(current)
+        : empty('等待当前版本的国服对局样本就绪。')
+    }
+
+    <div class="combo-cta-strip">
+      <div>
+        <strong>想在游戏里刷出这些质变组合时自动弹窗提醒？</strong>
+        <p class="fine">使用 Windows 桌面客户端，零内存注入、本地离线 OCR 40ms 识别并自动按海克斯重排出装顺序。</p>
+      </div>
+      <a class="btn btn-primary btn-sm" href="#download">了解 Windows 客户端 →</a>
+    </div>
+  </section>`;
+}
+
 function showHelper() {
   const current = activeStats();
   const heroMap = getHeroMap();
@@ -1791,9 +2159,9 @@ function getCmdResults() {
     const topHeroes = heroes.slice(0, 4);
     return {
       shortcuts: [
-        { label: '⚡ 打开海克斯「三选一」局内决策器', sub: '输入本轮 3 个海克斯秒看首选与联动', href: '#helper/pick' },
-        { label: '⚖ 打开选人备选池对比', sub: '2~5 个候选英雄一屏 PK 强度', href: '#helper/draft' },
-        { label: '✦ 浏览海克斯 7 大流派联动图谱', sub: '暴击 / 急速 / 巨兽 / 盾奶 / 特效 / 大招 / 铁壁', href: '#augments/synergies' },
+        { label: '查看全服神级「英雄 × 海克斯」黑科技榜', sub: '3,585 万场国服样本筛选 70%+ 胜率质变组合', href: '#combos/gods' },
+        { label: '查看本期版本红黑榜 & 陷阱海克斯避坑', sub: '一眼看清版本飙升/暴跌英雄与胜率垫底海克斯', href: '#combos/redblack' },
+        { label: '浏览海克斯七大核心流派与适配英雄', sub: '暴击 / 急速 / 巨兽 / 盾奶 / 特效 / 大招 / 铁壁', href: '#combos/archetypes' },
       ],
       heroes: recentHeroes.length ? recentHeroes : topHeroes,
       heroHeading: recentHeroes.length ? '最近与收藏英雄' : '本期 S 级热门英雄',
@@ -1941,13 +2309,13 @@ function setNavCurrent(section) {
   const activeKey =
     section === 'augments'
       ? 'augments'
-      : section === 'helper'
-        ? 'helper'
+      : section === 'combos' || section === 'helper'
+        ? 'combos'
         : section === 'download'
           ? 'download'
           : 'heroes';
   for (const prefix of ['nav-', 'mnav-']) {
-    for (const key of ['heroes', 'helper', 'augments', 'download']) {
+    for (const key of ['heroes', 'combos', 'augments', 'download']) {
       const el = document.querySelector(`#${prefix}${key}`);
       if (!el) continue;
       if (key === activeKey) el.setAttribute('aria-current', 'page');
@@ -1971,8 +2339,10 @@ function paint() {
     main.innerHTML = id && id !== 'synergies' ? showAugment(id) : showCatalog();
   } else if (section === 'hero') {
     main.innerHTML = showHero(id);
+  } else if (section === 'combos') {
+    main.innerHTML = showCombos();
   } else if (section === 'helper') {
-    main.innerHTML = showHelper();
+    main.innerHTML = state.helperTab === 'draft' ? showHelper() : showCombos();
   } else if (section === 'download') {
     main.innerHTML = showDownload();
   } else {
@@ -2021,6 +2391,11 @@ function route() {
 
   if (section === 'augments') {
     state.catalogTab = sub === 'synergies' ? 'synergies' : 'list';
+  }
+  if (section === 'combos') {
+    if (sub === 'redblack' || sub === 'archetypes' || sub === 'gods') {
+      state.comboTab = sub;
+    }
   }
   if (section === 'helper') {
     state.helperTab = sub === 'draft' ? 'draft' : 'pick';
@@ -2137,6 +2512,26 @@ function handleAction(action, id, extra = {}) {
       return;
     case 'draft-clear':
       clearDraft();
+      paint();
+      return;
+    case 'combo-tab':
+      state.comboTab = id;
+      location.hash = `#combos/${id}`;
+      return;
+    case 'combo-sort':
+      state.comboSort = id;
+      paint();
+      return;
+    case 'combo-rarity':
+      state.comboRarity = id;
+      paint();
+      return;
+    case 'combo-role':
+      state.comboRole = id;
+      paint();
+      return;
+    case 'trap-rarity':
+      state.trapRarity = id;
       paint();
       return;
     case 'helper-tab':

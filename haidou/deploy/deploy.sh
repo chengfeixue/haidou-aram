@@ -61,7 +61,7 @@ fi
 
 RSYNC_OPTS=(-az --delete -e "$RSYNC_RSH"
     --exclude '.git' --exclude '.DS_Store' --exclude '__pycache__'
-    --exclude '.sync.lock' --exclude 'sync.log')
+    --exclude '.sync.lock' --exclude 'sync.log' --exclude 'dist/downloads')
 if [[ ${FULL:-0} != 1 ]]; then
     RSYNC_OPTS+=(--exclude 'dist/data')
 fi
