@@ -79,9 +79,10 @@ let lastDynamicLoadouts = null;
 let lastOfferSignature = '';
 let overlayMode = 'offers'; // 'offers' | 'dock'
 let consecutiveEmptyScans = 0;
+let lastOcrBroadcastKey = '';
 let autoScanTimer = null;
 let cursorTrackTimer = null;
-let lastHoveredSlot = { index: -1, at: 0 };
+let cursorHoverState = { currentSlot: -1, enteredAt: 0, stableSlot: -1, stableAt: 0, offersShownAt: 0 };
 let isQuitting = false;
 
 const preloadPath = path.join(__dirname, '../preload/preload.js');
@@ -238,6 +239,16 @@ function stopCursorTracking() {
   }
 }
 
+function resetCursorHover(withOffersShownAt = false) {
+  cursorHoverState = {
+    currentSlot: -1,
+    enteredAt: 0,
+    stableSlot: -1,
+    stableAt: 0,
+    offersShownAt: withOffersShownAt ? Date.now() : 0,
+  };
+}
+
 function startCursorTracking() {
   if (cursorTrackTimer) return;
   cursorTrackTimer = setInterval(() => {
@@ -256,13 +267,24 @@ function startCursorTracking() {
             ? cfg.rois4 || DEFAULT_ROIS_4
             : cfg.rois;
       const slot = resolveSlotFromCursor(point, display.bounds, rois);
+      const now = Date.now();
       if (slot >= 0 && lastOffers[slot]?.id) {
-        lastHoveredSlot = { index: slot, at: Date.now() };
+        if (slot !== cursorHoverState.currentSlot) {
+          cursorHoverState.currentSlot = slot;
+          cursorHoverState.enteredAt = now;
+        } else if (now - cursorHoverState.enteredAt >= 320) {
+          // Only commit as stable hover after >= 320ms dwell so quick pass-through never overrides selection
+          cursorHoverState.stableSlot = slot;
+          cursorHoverState.stableAt = now;
+        }
+      } else {
+        cursorHoverState.currentSlot = -1;
+        cursorHoverState.enteredAt = 0;
       }
     } catch {
       // Non-fatal
     }
-  }, 120);
+  }, 100);
 }
 
 function lockAugmentInternal(aid, { offerIds = [], autoLocked = false } = {}) {
@@ -290,8 +312,9 @@ function resetMatchSessionState({ clearManualHero = false } = {}) {
   lastSlotCount = 3;
   lastOfferSignature = '';
   lastRecommendation = null;
-  lastHoveredSlot = { index: -1, at: 0 };
+  resetCursorHover(false);
   consecutiveEmptyScans = 0;
+  lastOcrBroadcastKey = '';
   stopCursorTracking();
   if (clearManualHero) {
     manualHeroId = '';
@@ -499,12 +522,19 @@ function createOverlayWindow() {
 }
 
 function showOverlay(mode = null) {
+  const modeChanged = Boolean(mode && mode !== overlayMode);
   if (mode) overlayMode = mode;
   if (!overlayWindow || overlayWindow.isDestroyed()) createOverlayWindow();
-  const display = getTargetDisplay();
-  overlayWindow.setBounds(display.bounds);
-  overlayWindow.showInactive();
-  recomputeAndBroadcast(0);
+  const wasVisible = overlayWindow.isVisible();
+  if (!wasVisible) {
+    const display = getTargetDisplay();
+    overlayWindow.setBounds(display.bounds);
+    overlayWindow.showInactive();
+  }
+  // Never spam recomputeAndBroadcast on every 1s poll if overlay is already visible in same mode!
+  if (modeChanged || !wasVisible) {
+    recomputeAndBroadcast(0);
+  }
 }
 
 function hideOverlay() {
@@ -652,7 +682,7 @@ function registerShortcuts() {
         .map((o) => o.id);
       lockAugmentInternal(offer.id, { offerIds, autoLocked: false });
       stopCursorTracking();
-      lastHoveredSlot = { index: -1, at: 0 };
+      resetCursorHover(false);
       lastOffers = [];
       lastOfferRois = null;
       lastSlotCount = 3;
@@ -669,15 +699,20 @@ async function runScan({ manual = false } = {}) {
     if (!res) return null;
 
     const slotCount = res.slotCount || res.matches?.length || 3;
-    broadcast('haidou:ocr-status', {
-      ok: true,
-      manual,
-      matchedCount: res.matchedCount,
-      slotCount,
-      elapsedMs: res.elapsedMs,
-      rawTexts: res.rawTexts,
-      timestamp: res.timestamp,
-    });
+    const ocrKey = `${res.matchedCount}/${slotCount}:${res.matches.map((m) => m?.id || '_').join('|')}`;
+    // Only broadcast OCR status on manual F8 or when matched state genuinely changes (eliminates 0.9s UI flicker!)
+    if (manual || ocrKey !== lastOcrBroadcastKey) {
+      lastOcrBroadcastKey = ocrKey;
+      broadcast('haidou:ocr-status', {
+        ok: true,
+        manual,
+        matchedCount: res.matchedCount,
+        slotCount,
+        elapsedMs: res.elapsedMs,
+        rawTexts: res.rawTexts,
+        timestamp: res.timestamp,
+      });
+    }
 
     if (res.matchedCount >= 2 || (manual && res.matchedCount >= 1)) {
       consecutiveEmptyScans = 0;
@@ -687,7 +722,7 @@ async function runScan({ manual = false } = {}) {
         lastOffers = res.matches;
         lastOfferRois = Array.isArray(res.rois) ? res.rois : null;
         lastSlotCount = slotCount;
-        lastHoveredSlot = { index: -1, at: 0 };
+        resetCursorHover(true);
         overlayMode = 'offers';
         startCursorTracking();
         recomputeAndBroadcast(res.elapsedMs);
@@ -697,9 +732,14 @@ async function runScan({ manual = false } = {}) {
       consecutiveEmptyScans++;
       if (consecutiveEmptyScans >= 2) {
         stopCursorTracking();
+        const now = Date.now();
+        const shownLongEnough = cursorHoverState.offersShownAt > 0 && now - cursorHoverState.offersShownAt >= 1000;
         const picked =
-          lastHoveredSlot.index >= 0 && Date.now() - lastHoveredSlot.at < 8000
-            ? lastOffers[lastHoveredSlot.index]
+          cfg.autoTrackAugment !== false &&
+          shownLongEnough &&
+          cursorHoverState.stableSlot >= 0 &&
+          now - cursorHoverState.stableAt < 10000
+            ? lastOffers[cursorHoverState.stableSlot]
             : null;
         const offerIds = lastOffers.filter((o) => o?.id).map((o) => o.id);
         let autoLockedCard = null;
@@ -708,7 +748,7 @@ async function runScan({ manual = false } = {}) {
           autoLockedCard = getAugmentCard(picked.id, data.catalog, data.stats);
         }
 
-        lastHoveredSlot = { index: -1, at: 0 };
+        resetCursorHover(false);
         lastOfferSignature = '';
         lastOffers = [];
         lastOfferRois = null;
@@ -747,7 +787,7 @@ function startAutoScanLoop() {
     if (gs.phase === 'InProgress' && gs.source === 'live') {
       runScan({ manual: false }).catch(() => {});
     }
-  }, 900);
+  }, 1100);
 }
 
 function wireIpc() {
@@ -887,7 +927,7 @@ function wireIpc() {
     const offerIds = lastOffers.filter((o) => o?.id).map((o) => o.id);
     lockAugmentInternal(aid, { offerIds, autoLocked: false });
     stopCursorTracking();
-    lastHoveredSlot = { index: -1, at: 0 };
+    resetCursorHover(false);
     lastOffers = [];
     lastOfferRois = null;
     lastSlotCount = 3;
@@ -1203,6 +1243,7 @@ app.whenReady().then(async () => {
   appUpdater = new AppUpdater({
     currentVersion: app.getVersion(),
     getRepo: () => configStore.get().updateRepo || 'chengfeixue/haidou-aram',
+    getMirrorUrl: () => configStore.get().updateMirrorUrl || configStore.get().serverUrl || 'http://47.101.35.248',
   });
 
   await startLocalWebServer();

@@ -7,6 +7,7 @@ const path = require('node:path');
 const { buildAugmentIndex } = require('../shared/augment-matcher');
 
 const DEFAULT_PUBLIC_MIRRORS = [
+  'http://47.101.35.248',
   'https://cdn.jsdelivr.net/gh/chengfeixue/haidou-aram@main/haidou/dist',
   'https://raw.githubusercontent.com/chengfeixue/haidou-aram/main/haidou/dist',
 ];

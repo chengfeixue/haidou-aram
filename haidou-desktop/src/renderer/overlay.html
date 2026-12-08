@@ -3,18 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>海斗图谱 · 极简游戏悬浮推荐</title>
+    <title>海斗图谱 · 游戏悬浮推荐</title>
     <style>
       :root {
-        --bg: rgba(20, 24, 33, 0.9);
-        --bg-best: rgba(28, 30, 36, 0.95);
-        --line: rgba(255, 255, 255, 0.13);
+        --bg: rgba(18, 23, 34, 0.94);
+        --bg-best: rgba(26, 27, 36, 0.96);
+        --bg-inset: rgba(255, 255, 255, 0.055);
+        --line: rgba(255, 255, 255, 0.16);
+        --line-strong: rgba(255, 255, 255, 0.26);
         --gold: #d4b06a;
-        --gold-bright: #f0d89e;
+        --gold-bright: #f5df9f;
         --cyan: #2dd4bf;
-        --cyan-bright: #5eead4;
-        --text: #f4f6fa;
-        --muted: #9aa6ba;
+        --cyan-bright: #67f3de;
+        --text: #f7f9fc;
+        --text-soft: #cbd5e4;
+        --muted: #98a6bc;
         --win: #34d399;
         --loss: #fb7185;
         --warn: #f5b961;
@@ -37,236 +40,490 @@
       }
 
       @keyframes tagReveal {
-        from { opacity: 0; transform: translateY(6px) scale(0.98); }
+        from { opacity: 0; transform: translateY(5px) scale(0.985); }
         to { opacity: 1; transform: translateY(0) scale(1); }
       }
 
       @keyframes pillReveal {
-        from { opacity: 0; transform: translate(-50%, 6px); }
+        from { opacity: 0; transform: translate(-50%, 5px); }
         to { opacity: 1; transform: translate(-50%, 0); }
       }
 
-      /* Compact reroll pill */
+      /* Rarity styles */
+      .rarity-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 1px 6px;
+        border-radius: 4px;
+        font-size: 10.5px;
+        font-weight: 650;
+        white-space: nowrap;
+      }
+      .rarity-prismatic { color: #ebd6ff; background: rgba(168, 85, 247, 0.24); border: 1px solid rgba(196, 132, 245, 0.55); }
+      .rarity-gold { color: var(--gold-bright); background: rgba(212, 176, 106, 0.22); border: 1px solid rgba(240, 216, 158, 0.52); }
+      .rarity-silver { color: #d8e4f2; background: rgba(148, 163, 184, 0.2); border: 1px solid rgba(176, 198, 224, 0.42); }
+
+      .aug-ico {
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
+        padding: 2px;
+        object-fit: contain;
+        flex: none;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.06);
+      }
+      .aug-ico.r-prismatic {
+        background: linear-gradient(135deg, rgba(168, 85, 247, 0.42), rgba(56, 189, 248, 0.28) 55%, rgba(244, 114, 182, 0.34));
+        border-color: rgba(196, 132, 245, 0.78);
+      }
+      .aug-ico.r-gold {
+        background: linear-gradient(135deg, rgba(214, 168, 72, 0.42), rgba(154, 108, 30, 0.26));
+        border-color: rgba(240, 206, 118, 0.75);
+      }
+      .aug-ico.r-silver {
+        background: linear-gradient(135deg, rgba(148, 178, 210, 0.34), rgba(84, 110, 138, 0.22));
+        border-color: rgba(178, 204, 232, 0.6);
+      }
+
+      /* Prominent reroll warning pill above augment cards */
       .reroll-pill {
         position: fixed;
         left: 50%;
         transform: translateX(-50%);
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        padding: 5px 13px;
+        gap: 8px;
+        padding: 7px 16px;
         border-radius: 999px;
-        background: rgba(30, 23, 15, 0.94);
-        border: 1px solid rgba(245, 185, 97, 0.58);
-        color: #f8d493;
-        font-size: 11.5px;
-        font-weight: 650;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+        background: rgba(38, 25, 12, 0.96);
+        border: 1.5px solid rgba(245, 185, 97, 0.8);
+        color: #ffe0a3;
+        font-size: 12.5px;
+        font-weight: 700;
+        box-shadow: 0 0 22px rgba(245, 185, 97, 0.28), 0 10px 26px rgba(0, 0, 0, 0.65);
         white-space: nowrap;
         animation: pillReveal 0.22s var(--ease-out) both;
       }
 
-      /* Ultra-compact 1-2 line badge right above each augment card (3-card & 4-card) */
-      .mini-tag {
+      /* ==================== IN-GAME AUGMENT OFFER BADGE ==================== */
+      .offer-badge {
         position: fixed;
-        width: 206px;
-        padding: 6px 10px;
-        border-radius: 9px;
+        width: 236px;
+        padding: 9px 11px 10px;
+        border-radius: 11px;
         background: var(--bg);
-        border: 1px solid var(--line);
-        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
-        backdrop-filter: blur(10px);
+        border: 1px solid var(--line-strong);
+        border-top: 2.5px solid rgba(148, 163, 184, 0.5);
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.68);
+        backdrop-filter: blur(12px);
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: 6px;
         font-variant-numeric: tabular-nums;
-        animation: tagReveal 0.22s var(--ease-out) both;
+        animation: tagReveal 0.2s var(--ease-out) both;
       }
-      .mini-tag.is-compact {
-        width: 184px;
-        padding: 5px 8px;
+      .offer-badge.is-compact {
+        width: 202px;
+        padding: 8px 9px 9px;
+        gap: 5px;
       }
-      .mini-tag.is-best {
-        border: 1px solid rgba(240, 216, 158, 0.65);
-        background: var(--bg-best);
-        box-shadow: 0 0 0 1px rgba(212, 176, 106, 0.24), 0 10px 26px rgba(0, 0, 0, 0.65);
+      .offer-badge.is-best {
+        background: linear-gradient(180deg, rgba(44, 37, 24, 0.96) 0%, var(--bg-best) 70%);
+        border-color: rgba(240, 216, 158, 0.72);
+        border-top: 3px solid var(--gold-bright);
+        box-shadow:
+          0 0 0 1px rgba(245, 223, 159, 0.34),
+          0 0 26px rgba(212, 176, 106, 0.32),
+          0 14px 32px rgba(0, 0, 0, 0.76);
       }
-      .mini-tag.is-second {
-        border-color: rgba(45, 212, 191, 0.44);
+      .offer-badge.is-second {
+        border-color: rgba(45, 212, 191, 0.56);
+        border-top: 3px solid var(--cyan-bright);
+        box-shadow:
+          0 0 18px rgba(45, 212, 191, 0.18),
+          0 12px 28px rgba(0, 0, 0, 0.7);
       }
 
-      .mini-row {
+      .ob-top {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 6px;
-        white-space: nowrap;
       }
-
+      .ob-top-right {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
       .verdict {
         display: inline-flex;
         align-items: center;
-        padding: 1px 7px;
+        gap: 4px;
+        padding: 2px 8px;
         border-radius: 5px;
-        font-size: 11px;
-        font-weight: 700;
-        flex: none;
-      }
-      .v-best { background: #d4b06a; color: #14110a; }
-      .v-second { background: rgba(45, 212, 191, 0.16); color: var(--cyan-bright); }
-      .v-normal { background: rgba(255, 255, 255, 0.08); color: var(--muted); }
-
-      .win-stat {
-        display: inline-flex;
-        align-items: baseline;
-        gap: 5px;
-        font-size: 12.5px;
-        font-weight: 700;
-      }
-      .delta { font-size: 11px; font-weight: 650; }
-      .num-win { color: var(--win); }
-      .num-loss { color: var(--loss); }
-      .low-dot { font-size: 10px; color: var(--warn); font-weight: 550; }
-
-      .syn-line {
-        font-size: 11px;
-        font-weight: 600;
-        color: var(--cyan-bright);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        padding-top: 3px;
-        border-top: 1px solid rgba(255, 255, 255, 0.09);
-      }
-
-      /* Compact Champ-Select top HUD strip (current hero #1 + tier sorted) */
-      .cs-dock {
-        position: fixed;
-        top: 14px;
-        left: 50%;
-        transform: translateX(-50%);
-        max-width: calc(100vw - 32px);
-        padding: 8px 12px;
-        border-radius: 12px;
-        background: var(--bg);
-        border: 1px solid var(--line);
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.58);
-        backdrop-filter: blur(12px);
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        animation: pillReveal 0.22s var(--ease-out) both;
-      }
-      .cs-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        padding: 5px 9px;
-        border-radius: 8px;
-        background: rgba(255, 255, 255, 0.045);
-        border: 1px solid var(--line);
         font-size: 11.5px;
+        font-weight: 750;
         white-space: nowrap;
       }
-      .cs-pill.is-cur {
-        border-color: rgba(240, 216, 158, 0.6);
-        background: rgba(212, 176, 106, 0.14);
+      .v-best {
+        background: linear-gradient(180deg, #f3da97, #cfa450);
+        color: #161108;
+        box-shadow: 0 2px 8px rgba(212, 176, 106, 0.36);
       }
-      .cs-pill img {
-        width: 24px;
-        height: 24px;
-        border-radius: 6px;
+      .v-second {
+        background: rgba(45, 212, 191, 0.22);
+        border: 1px solid rgba(94, 234, 212, 0.45);
+        color: var(--cyan-bright);
       }
-      .cs-tier {
+      .v-normal {
+        background: rgba(255, 255, 255, 0.09);
+        color: var(--text-soft);
+      }
+      .keycap {
         font-size: 10px;
-        font-weight: 750;
+        font-weight: 650;
         padding: 1px 5px;
         border-radius: 4px;
         background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: var(--muted);
       }
-      .cs-tier-s { background: rgba(212, 176, 106, 0.24); color: var(--gold-bright); }
-      .cs-tier-a { background: rgba(45, 212, 191, 0.18); color: var(--cyan-bright); }
 
-      /* On-demand Alt+X minimal build dock */
+      .ob-id {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .ob-name {
+        font-size: 13.5px;
+        font-weight: 700;
+        color: var(--text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.25;
+      }
+      .offer-badge.is-compact .ob-name {
+        font-size: 12.5px;
+      }
+
+      .ob-stats {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 5px 8px;
+        border-radius: 7px;
+        background: rgba(0, 0, 0, 0.32);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+      }
+      .ob-win-val {
+        font-size: 17px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 1;
+      }
+      .offer-badge.is-compact .ob-win-val {
+        font-size: 15.5px;
+      }
+      .ob-win-lbl {
+        font-size: 10.5px;
+        color: var(--muted);
+        margin-left: 4px;
+        font-weight: 550;
+      }
+
+      .delta-pill {
+        font-size: 11.5px;
+        font-weight: 750;
+        padding: 2px 7px;
+        border-radius: 5px;
+        white-space: nowrap;
+      }
+      .delta-pos {
+        background: rgba(52, 211, 153, 0.18);
+        color: #5ee9b5;
+        border: 1px solid rgba(52, 211, 153, 0.36);
+      }
+      .delta-neg {
+        background: rgba(251, 113, 133, 0.16);
+        color: #fda4af;
+        border: 1px solid rgba(251, 113, 133, 0.32);
+      }
+      .delta-ref {
+        background: rgba(245, 185, 97, 0.16);
+        color: #fcd38d;
+        border: 1px solid rgba(245, 185, 97, 0.34);
+      }
+
+      .num-win { color: var(--win); }
+      .num-loss { color: var(--loss); }
+
+      .ob-syn {
+        font-size: 11.5px;
+        font-weight: 650;
+        color: var(--cyan-bright);
+        padding: 4px 7px;
+        border-radius: 6px;
+        background: rgba(45, 212, 191, 0.13);
+        border: 1px solid rgba(45, 212, 191, 0.32);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .ob-tip {
+        font-size: 11px;
+        color: var(--text-soft);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        padding: 0 2px;
+      }
+
+      /* ==================== CHAMP-SELECT FLOATING HUD ==================== */
+      .cs-dock {
+        position: fixed;
+        left: 50%;
+        transform: translateX(-50%);
+        max-width: calc(100vw - 32px);
+        padding: 10px 14px 12px;
+        border-radius: 13px;
+        background: var(--bg);
+        border: 1px solid rgba(240, 216, 158, 0.44);
+        border-top: 2.5px solid var(--gold-bright);
+        box-shadow:
+          0 0 28px rgba(212, 176, 106, 0.18),
+          0 16px 40px rgba(0, 0, 0, 0.72);
+        backdrop-filter: blur(14px);
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        animation: pillReveal 0.22s var(--ease-out) both;
+      }
+      .cs-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        font-size: 12px;
+      }
+      .cs-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-weight: 700;
+        color: var(--gold-bright);
+      }
+      .cs-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--gold-bright);
+        box-shadow: 0 0 8px rgba(245, 223, 159, 0.8);
+      }
+      .cs-swap-hint {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 9px;
+        border-radius: 999px;
+        background: rgba(52, 211, 153, 0.16);
+        border: 1px solid rgba(52, 211, 153, 0.42);
+        color: #6ee7b7;
+        font-size: 11.5px;
+        font-weight: 650;
+      }
+      .cs-cards {
+        display: flex;
+        align-items: stretch;
+        gap: 9px;
+      }
+      .cs-card {
+        min-width: 158px;
+        max-width: 196px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        background: var(--bg-inset);
+        border: 1px solid var(--line);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-variant-numeric: tabular-nums;
+      }
+      .cs-card.is-cur {
+        background: linear-gradient(180deg, rgba(212, 176, 106, 0.2), rgba(212, 176, 106, 0.08));
+        border-color: rgba(245, 223, 159, 0.72);
+        box-shadow: 0 0 14px rgba(212, 176, 106, 0.2);
+      }
+      .cs-card.is-swap {
+        background: linear-gradient(180deg, rgba(52, 211, 153, 0.15), rgba(52, 211, 153, 0.05));
+        border-color: rgba(52, 211, 153, 0.56);
+      }
+      .cs-card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .cs-role-tag {
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 4px;
+      }
+      .cs-tag-cur { background: var(--gold); color: #161108; }
+      .cs-tag-swap { background: rgba(52, 211, 153, 0.22); color: #6ee7b7; }
+      .cs-tag-rank { color: var(--muted); padding: 0; font-weight: 600; }
+
+      .cs-tier {
+        font-size: 11px;
+        font-weight: 800;
+        padding: 1px 6px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.09);
+        color: var(--text-soft);
+      }
+      .cs-tier-s { background: rgba(212, 176, 106, 0.28); color: var(--gold-bright); border: 1px solid rgba(245, 223, 159, 0.45); }
+      .cs-tier-a { background: rgba(45, 212, 191, 0.22); color: var(--cyan-bright); border: 1px solid rgba(94, 234, 212, 0.4); }
+      .cs-tier-b { background: rgba(148, 163, 184, 0.18); color: #d8e2ef; }
+
+      .cs-hero-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .cs-hero-row img {
+        width: 34px;
+        height: 34px;
+        border-radius: 8px;
+        border: 1px solid var(--line-strong);
+        flex: none;
+      }
+      .cs-hero-name {
+        font-size: 13.5px;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .cs-hero-wr {
+        font-size: 15px;
+        font-weight: 800;
+        line-height: 1.15;
+      }
+      .cs-aug-mini {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 3px 6px;
+        border-radius: 5px;
+        background: rgba(0, 0, 0, 0.28);
+        font-size: 10.5px;
+        color: var(--text-soft);
+      }
+      .cs-aug-mini span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* ==================== ON-DEMAND ALT+X DYNAMIC BUILD DOCK ==================== */
       .build-dock {
         position: fixed;
-        bottom: 18px;
+        bottom: 22px;
         left: 50%;
         transform: translateX(-50%);
         display: inline-flex;
         align-items: center;
-        gap: 10px;
-        padding: 7px 14px;
-        border-radius: 999px;
+        gap: 11px;
+        padding: 9px 16px;
+        border-radius: 14px;
         background: var(--bg);
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
-        backdrop-filter: blur(12px);
-        font-size: 11.5px;
+        border: 1px solid rgba(240, 216, 158, 0.42);
+        border-top: 2px solid var(--gold-bright);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+        backdrop-filter: blur(14px);
+        font-size: 12px;
         white-space: nowrap;
         animation: pillReveal 0.22s var(--ease-out) both;
+      }
+      .dock-plan-tag {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--gold-bright);
+        padding-right: 10px;
+        border-right: 1px solid var(--line);
+        max-width: 180px;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .dock-augs {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
-        padding-right: 8px;
+        gap: 5px;
+        padding-right: 10px;
         border-right: 1px solid var(--line);
       }
       .dock-augs img {
-        width: 22px;
-        height: 22px;
+        width: 24px;
+        height: 24px;
         border-radius: 50%;
-        border: 1px solid rgba(45, 212, 191, 0.5);
+        padding: 2px;
+        border: 1px solid rgba(45, 212, 191, 0.65);
+        background: rgba(45, 212, 191, 0.16);
       }
       .dock-items {
         display: inline-flex;
         align-items: center;
-        gap: 5px;
+        gap: 6px;
       }
       .dock-slot {
         position: relative;
         display: inline-flex;
         align-items: center;
-        gap: 4px;
-        padding: 2px 6px 2px 3px;
-        border-radius: 7px;
+        gap: 5px;
+        padding: 3px 7px 3px 3px;
+        border-radius: 8px;
         border: 1px solid transparent;
       }
       .dock-slot img {
-        width: 26px;
-        height: 26px;
+        width: 30px;
+        height: 30px;
         border-radius: 6px;
-        border: 1px solid var(--line);
+        border: 1px solid var(--line-strong);
       }
       .dock-slot.is-bought { opacity: 0.45; }
       .dock-slot.is-bought::after {
         content: '✓';
         position: absolute;
-        left: 17px;
-        bottom: 0;
-        width: 13px;
-        height: 13px;
+        left: 20px;
+        bottom: 1px;
+        width: 14px;
+        height: 14px;
         border-radius: 50%;
         background: var(--win);
         color: #06130d;
-        font-size: 9px;
+        font-size: 9.5px;
         font-weight: 800;
         display: grid;
         place-items: center;
       }
       .dock-slot.is-next {
-        border-color: rgba(240, 216, 158, 0.6);
-        background: rgba(212, 176, 106, 0.18);
+        border-color: rgba(245, 223, 159, 0.72);
+        background: rgba(212, 176, 106, 0.22);
         color: var(--gold-bright);
-        font-weight: 650;
+        font-weight: 700;
       }
-      .dock-slot.is-next img { border-color: rgba(240, 216, 158, 0.68); }
-      .dock-arrow { color: var(--muted); font-size: 10px; }
+      .dock-slot.is-next img { border-color: var(--gold-bright); }
+      .dock-arrow { color: var(--muted); font-size: 11px; }
       .dock-hint {
         color: var(--muted);
-        font-size: 10.5px;
-        padding-left: 6px;
+        font-size: 11px;
+        padding-left: 8px;
         border-left: 1px solid var(--line);
       }
     </style>
@@ -280,6 +537,7 @@
       let latestChampSelect = null;
       let latestConfig = null;
       let latestMode = 'offers';
+      let lastRenderSig = '';
 
       const DEFAULT_ROIS_3 = [
         { x: 0.215, y: 0.37, w: 0.165, h: 0.085 },
@@ -293,6 +551,8 @@
         { x: 0.7, y: 0.37, w: 0.15, h: 0.085 },
       ];
 
+      const RARITY_CLS = { 白银: 'silver', 黄金: 'gold', 棱彩: 'prismatic' };
+
       const esc = (s = '') =>
         String(s ?? '').replace(
           /[&<>"']/g,
@@ -300,26 +560,97 @@
         );
       const pctShort = (v) => (Number.isFinite(v) ? `${(v * 100).toFixed(1)}%` : '—');
 
+      function computeRenderSig(activeKind) {
+        const cfgPart = `${latestConfig?.overlayChampSelectTopPct ?? 11}|${latestConfig?.overlayOfferOffsetY ?? 38}|${window.innerWidth}x${window.innerHeight}`;
+        if (activeKind === 'champ') {
+          const items = (latestChampSelect?.items || []).slice(0, 5);
+          return `champ:${cfgPart}:${latestChampSelect?.currentHeroId || ''}:${items.map((h) => `${h.id}:${h.winRate}`).join(',')}`;
+        }
+        if (activeKind === 'offers') {
+          const offers = (latestRec?.offers || []).map((o) =>
+            o && !o.empty
+              ? `${o.id}:${o.verdict}:${o.effectiveWin}:${o.delta}:${(o.synergies || []).map((s) => s.id).join('+')}`
+              : '_',
+          );
+          const rois = (latestRec?.rois || []).map((r) => `${r.x.toFixed(3)},${r.y.toFixed(3)}`).join(';');
+          return `offers:${cfgPart}:${latestRec?.slotCount || 3}:${latestRec?.rerollAdvice?.shouldReroll ? 1 : 0}:${rois}:${offers.join('|')}`;
+        }
+        if (activeKind === 'dock') {
+          const plan = latestLoadouts?.primaryPlan;
+          const items = (plan?.items || []).map((i) => `${i.id}:${i.bought ? 1 : 0}:${i.isNext ? 1 : 0}`).join(',');
+          const owned = (latestLoadouts?.ownedAugments || []).map((a) => a.id).join(',');
+          return `dock:${cfgPart}:${plan?.title || ''}:${owned}:${items}`;
+        }
+        return 'empty';
+      }
+
       function renderChampSelectDock() {
         const items = (latestChampSelect?.items || []).slice(0, 5);
         if (!items.length) {
           root.innerHTML = '';
           return;
         }
-        const curId = latestChampSelect?.currentHeroId || '';
-        root.innerHTML = `<div class="cs-dock">
-          ${items
-            .map((h) => {
-              const isCur = h.id === curId || h.source === 'current';
-              const tCls = `cs-tier cs-tier-${String(h.tier || 'b').toLowerCase()}`;
-              return `<div class="cs-pill${isCur ? ' is-cur' : ''}">
-                ${h.icon ? `<img src="${esc(h.icon)}" alt="">` : ''}
-                <strong>${esc(h.name)}</strong>
-                <span class="${tCls}">${esc(h.tier)}</span>
-                <span class="num-win" style="font-weight:700">${pctShort(h.winRate)}</span>
-              </div>`;
-            })
-            .join('')}
+        const curId = String(latestChampSelect?.currentHeroId || '');
+        const curHero = items.find((h) => String(h.id) === curId) || items[0];
+        const bestHero = [...items].sort((a, b) => (b.winRate ?? 0) - (a.winRate ?? 0))[0];
+        const bestSwap =
+          bestHero &&
+          String(bestHero.id) !== curId &&
+          (!curHero || (bestHero.winRate ?? 0) > (curHero.winRate ?? 0) + 0.005)
+            ? bestHero
+            : null;
+
+        const topPct = Math.max(2, Math.min(28, Number(latestConfig?.overlayChampSelectTopPct ?? 11)));
+
+        root.innerHTML = `<div class="cs-dock" style="top:${topPct}vh">
+          <div class="cs-head">
+            <span class="cs-brand"><span class="cs-dot"></span>海斗选人推荐 · 当前选中置顶</span>
+            <div style="display:inline-flex;align-items:center;gap:10px">
+              ${
+                bestSwap
+                  ? `<span class="cs-swap-hint">建议换拿：${esc(bestSwap.name)} (${bestSwap.tier} · ${pctShort(bestSwap.winRate)})</span>`
+                  : `<span style="color:var(--muted);font-size:11px">当前已为备选池优选</span>`
+              }
+              <span style="color:var(--muted);font-size:11px">Alt+X 收起</span>
+            </div>
+          </div>
+          <div class="cs-cards">
+            ${items
+              .map((h) => {
+                const isCur = String(h.id) === curId || h.source === 'current';
+                const isSwap = Boolean(bestSwap && String(h.id) === String(bestSwap.id));
+                const tCls = `cs-tier cs-tier-${String(h.tier || 'b').toLowerCase()}`;
+                const topAug = h.topAugs?.[0];
+                return `<div class="cs-card${isCur ? ' is-cur' : isSwap ? ' is-swap' : ''}">
+                  <div class="cs-card-top">
+                    ${
+                      isCur
+                        ? '<span class="cs-role-tag cs-tag-cur">当前选中</span>'
+                        : isSwap
+                          ? '<span class="cs-role-tag cs-tag-swap">推荐换拿</span>'
+                          : `<span class="cs-role-tag cs-tag-rank">第 #${h.winRank || '—'} 名</span>`
+                    }
+                    <span class="${tCls}">${esc(h.tier)}</span>
+                  </div>
+                  <div class="cs-hero-row">
+                    ${h.icon ? `<img src="${esc(h.icon)}" alt="">` : ''}
+                    <div style="min-width:0;flex:1">
+                      <div class="cs-hero-name">${esc(h.name)}</div>
+                      <div class="cs-hero-wr ${(h.winRate ?? 0) >= 0.5 ? 'num-win' : ''}">${pctShort(h.winRate)}</div>
+                    </div>
+                  </div>
+                  ${
+                    topAug
+                      ? `<div class="cs-aug-mini">
+                          <span>首选：${esc(topAug.name)}</span>
+                          <strong class="num-win">${pctShort(topAug.winRate)}</strong>
+                        </div>`
+                      : ''
+                  }
+                </div>`;
+              })
+              .join('')}
+          </div>
         </div>`;
       }
 
@@ -334,13 +665,9 @@
               ? latestConfig?.rois4 || DEFAULT_ROIS_4
               : latestConfig?.rois || DEFAULT_ROIS_3;
 
-        const tagW = isFour ? 184 : 206;
-        const minRoiTopPx = Math.min(...rois.map((r) => r.y * window.innerHeight));
-        let rerollHtml = '';
-        if (latestRec.rerollAdvice?.shouldReroll) {
-          const pillTop = Math.max(12, minRoiTopPx - 104);
-          rerollHtml = `<div class="reroll-pill" style="top:${Math.round(pillTop)}px">建议重随 · 本轮胜差偏低</div>`;
-        }
+        const tagW = isFour ? 202 : 236;
+        const offsetY = Number(latestConfig?.overlayOfferOffsetY ?? 38);
+        let minBadgeTop = Infinity;
 
         const cardsHtml = latestRec.offers
           .map((item, idx) => {
@@ -349,42 +676,67 @@
             const centerX = (roi.x + roi.w / 2) * window.innerWidth;
             const left = Math.max(10, Math.min(window.innerWidth - tagW - 10, centerX - tagW / 2));
             const hasSyn = item.synergies && item.synergies.length > 0;
-            const tagHeight = hasSyn ? 62 : 38;
+            const estHeight = hasSyn ? 128 : 118;
             const roiTopPx = roi.y * window.innerHeight;
-            const top =
-              roiTopPx > tagHeight + 18
-                ? roiTopPx - tagHeight - 10
-                : Math.min(window.innerHeight - tagHeight - 10, (roi.y + roi.h) * window.innerHeight + 8);
+            const top = Math.max(
+              10,
+              Math.min(window.innerHeight - estHeight - 10, roiTopPx - estHeight + offsetY),
+            );
+            if (top < minBadgeTop) minBadgeTop = top;
 
             const isBest = item.verdict === 'best';
             const isSecond = item.verdict === 'second';
+            const rKey = RARITY_CLS[item.rarity] || 'silver';
             const deltaText = Number.isFinite(item.delta)
               ? `${item.delta > 0 ? '+' : ''}${item.delta.toFixed(1)}%`
               : '';
-            const deltaCls = item.delta > 0 ? 'num-win' : item.delta < 0 ? 'num-loss' : '';
+            const deltaHtml = deltaText
+              ? `<span class="delta-pill ${item.delta >= 0 ? 'delta-pos' : 'delta-neg'}">胜差 ${deltaText}</span>`
+              : !item.hasHeroWin
+                ? '<span class="delta-pill delta-ref">全榜参考</span>'
+                : '';
 
-            return `<div class="mini-tag${isFour ? ' is-compact' : ''}${isBest ? ' is-best' : isSecond ? ' is-second' : ''}" style="left:${Math.round(left)}px;top:${Math.round(top)}px;animation-delay:${idx * 35}ms">
-              <div class="mini-row">
+            const bottomInsight = hasSyn
+              ? `<div class="ob-syn">强联动 · ${esc(item.synergies.map((s) => s.name).join(' + '))}</div>`
+              : isBest
+                ? `<div class="ob-tip" style="color:var(--gold-bright)">${item.delta > 0 ? `高出英雄均值 +${item.delta.toFixed(1)}% · 优先拿` : '本轮综合胜率最高 · 优先拿'}</div>`
+                : `<div class="ob-tip">${esc(item.reason || '按当前英雄与已选组合评分')}</div>`;
+
+            return `<div class="offer-badge${isFour ? ' is-compact' : ''}${isBest ? ' is-best' : isSecond ? ' is-second' : ''}" style="left:${Math.round(left)}px;top:${Math.round(top)}px;animation-delay:${idx * 30}ms">
+              <div class="ob-top">
                 ${
                   isBest
-                    ? '<span class="verdict v-best">首选</span>'
+                    ? '<span class="verdict v-best">★ 推荐首选</span>'
                     : isSecond
-                      ? '<span class="verdict v-second">次优</span>'
-                      : `<span class="verdict v-normal">#${idx + 1}</span>`
+                      ? '<span class="verdict v-second">备选次优</span>'
+                      : `<span class="verdict v-normal">卡位 #${idx + 1}</span>`
                 }
-                <span class="win-stat">
-                  <span class="${(item.effectiveWin ?? 0) >= 0.5 ? 'num-win' : ''}">${pctShort(item.effectiveWin)}</span>
-                  ${deltaText ? `<span class="delta ${deltaCls}">(${deltaText})</span>` : !item.hasHeroWin ? '<span class="low-dot">全榜</span>' : ''}
+                <span class="ob-top-right">
+                  ${item.rarity ? `<span class="rarity-pill rarity-${rKey}">${esc(item.rarity)}</span>` : ''}
+                  <span class="keycap">Alt+${idx + 1}</span>
                 </span>
               </div>
-              ${
-                hasSyn
-                  ? `<div class="syn-line">联动 · ${esc(item.synergies.map((s) => s.name).join(' + '))}</div>`
-                  : ''
-              }
+              <div class="ob-id">
+                ${item.icon ? `<img class="aug-ico r-${rKey}" src="${esc(item.icon)}" alt="">` : ''}
+                <span class="ob-name">${esc(item.name)}</span>
+              </div>
+              <div class="ob-stats">
+                <span>
+                  <span class="ob-win-val ${(item.effectiveWin ?? 0) >= 0.5 ? 'num-win' : ''}">${pctShort(item.effectiveWin)}</span>
+                  <span class="ob-win-lbl">${item.hasHeroWin ? '组合胜率' : '全榜胜率'}</span>
+                </span>
+                ${deltaHtml}
+              </div>
+              ${bottomInsight}
             </div>`;
           })
           .join('');
+
+        let rerollHtml = '';
+        if (latestRec.rerollAdvice?.shouldReroll) {
+          const pillTop = Math.max(8, (Number.isFinite(minBadgeTop) ? minBadgeTop : 120) - 42);
+          rerollHtml = `<div class="reroll-pill" style="top:${Math.round(pillTop)}px">建议重随 · ${esc(latestRec.rerollAdvice.reason || '本轮胜差偏低')}</div>`;
+        }
 
         root.innerHTML = rerollHtml + cardsHtml;
       }
@@ -403,6 +755,7 @@
               .join('')}</span>`
           : '';
 
+        const cleanTitle = String(plan.title || '').replace(/^[★✦⚡\s]+/, '');
         const itemsHtml = items
           .map((it, i) => {
             const cls = it.bought ? 'is-bought' : it.isNext ? 'is-next' : '';
@@ -415,30 +768,35 @@
           .join('');
 
         root.innerHTML = `<div class="build-dock">
+          ${cleanTitle ? `<span class="dock-plan-tag">${esc(cleanTitle)}</span>` : ''}
           ${augsHtml}
           <span class="dock-items">${itemsHtml}</span>
           <span class="dock-hint">Alt+X 收起</span>
         </div>`;
       }
 
-      function render() {
+      function render(force = false) {
+        let kind = 'empty';
         if (latestChampSelect?.phase === 'ChampSelect' && latestChampSelect.items?.length) {
-          renderChampSelectDock();
-          return;
-        }
-        const hasOffers = Boolean(latestRec && latestRec.offers?.some((o) => !o.empty));
-        if (hasOffers && latestMode === 'offers') {
-          renderOffersMode();
-        } else if (latestMode === 'dock' && latestLoadouts?.primaryPlan) {
-          renderDockMode();
-        } else if (hasOffers) {
-          renderOffersMode();
+          kind = 'champ';
         } else {
-          root.innerHTML = '';
+          const hasOffers = Boolean(latestRec && latestRec.offers?.some((o) => !o.empty));
+          if (hasOffers && latestMode === 'offers') kind = 'offers';
+          else if (latestMode === 'dock' && latestLoadouts?.primaryPlan) kind = 'dock';
+          else if (hasOffers) kind = 'offers';
         }
+
+        const sig = computeRenderSig(kind);
+        if (!force && sig === lastRenderSig) return;
+        lastRenderSig = sig;
+
+        if (kind === 'champ') renderChampSelectDock();
+        else if (kind === 'offers') renderOffersMode();
+        else if (kind === 'dock') renderDockMode();
+        else root.innerHTML = '';
       }
 
-      window.addEventListener('resize', render);
+      window.addEventListener('resize', () => render(true));
 
       (async () => {
         const boot = await window.haidouDesktop.getBootstrap();
@@ -447,7 +805,7 @@
         latestLoadouts = boot.dynamicLoadouts || null;
         latestChampSelect = boot.champSelectSummary || null;
         latestMode = boot.overlayMode || 'offers';
-        render();
+        render(true);
 
         window.haidouDesktop.onConfigUpdated((cfg) => {
           latestConfig = cfg;

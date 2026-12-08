@@ -50,7 +50,7 @@ function ico(name, size = 14) {
   return `<span class="ico" aria-hidden="true"><svg viewBox="0 0 20 20" width="${size}" height="${size}" fill="none">${path}</svg></span>`;
 }
 
-let appVersion = '2.3.0';
+let appVersion = '2.3.1';
 let updateState = null;
 let catalog = null;
 let stats = null;
@@ -255,6 +255,17 @@ function buildPreviewLoadoutsForHero(heroId) {
   });
 
   return { heroId, ownedAugments: [], plans, primaryPlan: plans[0] || null };
+}
+
+function formatOcrStatusText(st) {
+  if (!st) return '静默监测就绪 · 弹出海克斯时自动浮出推荐，选完自动更新出装顺序';
+  if (!st.ok) return `OCR 提示：${st.error}`;
+  if (st.matchedCount > 0) {
+    return `已识别 ${st.matchedCount}/${st.slotCount || 3} 张海克斯（${st.elapsedMs}ms）· 按 Alt+1~${st.slotCount || 3} 可秒锁`;
+  }
+  return st.manual
+    ? `本次手动识别未检测到海克斯卡片（${st.elapsedMs}ms）`
+    : '静默监测中 · 等待海克斯卡片弹出';
 }
 
 function cleanPlanTitle(title = '') {
@@ -671,7 +682,7 @@ function renderLiveView() {
       : `<div style="padding:20px 16px;text-align:center;border-radius:10px;border:1px dashed var(--line-strong);background:var(--surface-inset)">
           <strong style="font-size:14px;color:var(--text)">等待海克斯三选一刷新</strong>
           <p class="muted" style="margin:6px auto 13px;max-width:520px;font-size:12px;line-height:1.55">
-            游戏内弹出三选一时会自动识别并浮出 1~2 行极简卡顶徽章；选定关闭界面后自动同步至已选并实时重算下方最优出装顺序。
+            游戏内弹出三选一/四选一时会自动浮出高清胜率悬浮卡；选定关闭界面后自动同步至已选（或按 Alt+1~4 秒锁）并实时按流派重排出装顺序。
           </p>
           <div class="cta-row" style="justify-content:center">
             <button class="btn btn-gold btn-sm" data-act="open-demo">${ico('play', 12)} 打开三选一测试页</button>
@@ -693,8 +704,8 @@ function renderLiveView() {
                 ${activeHero ? `<span class="num-win" style="font-weight:650">胜率 ${pct(activeHero.win_rate)}</span>` : ''}
                 ${gameState?.items?.length ? `<span class="rarity-pill rarity-silver">已购 ${gameState.items.length} 件</span>` : ''}
               </div>
-              <p class="muted" style="font-size:12px;margin-top:3px">
-                ${lastOcr ? (lastOcr.ok ? `最近 OCR：命中 ${lastOcr.matchedCount}/${lastOcr.slotCount || 3} · 耗时 ${lastOcr.elapsedMs}ms` : `OCR 提示：${lastOcr.error}`) : '自动追踪已就绪 · 选定海克斯后自动更新下方出装顺序'}
+              <p id="ocr-status-line" class="muted" style="font-size:12px;margin-top:3px">
+                ${esc(formatOcrStatusText(lastOcr))}
               </p>
             </div>
           </div>
@@ -732,14 +743,14 @@ function renderLiveView() {
         ${
           ui.editingOwnedId && fixCandidates.length > 1
             ? `<div class="owned-fix-bar">
-                <strong style="color:var(--gold-bright)">纠偏切换（同轮候选）：</strong>
+                <strong style="color:var(--gold-bright)">快速纠偏（如与实际选择不同，点此 1 秒切换）：</strong>
                 ${fixCandidates
                   .map(
                     (c) =>
                       `<button type="button" class="btn btn-sm ${c.id === ui.editingOwnedId ? 'btn-gold' : 'btn-ghost'}" data-act="replace-owned" data-old="${esc(ui.editingOwnedId)}" data-id="${c.id}">${esc(c.name)}</button>`,
                   )
                   .join('')}
-                <button type="button" class="btn btn-ghost btn-sm" style="margin-left:auto" data-act="close-fix-owned">关闭</button>
+                <button type="button" class="btn btn-ghost btn-sm" style="margin-left:auto" data-act="close-fix-owned">确认无误</button>
               </div>`
             : ''
         }
@@ -1604,17 +1615,44 @@ function renderSettingsView() {
         <h3 style="font-size:14px;font-weight:650">局内识别与悬浮窗</h3>
         <div class="setting-row">
           <div>
-            <strong>对局中自动检测海克斯刷新与自动追踪</strong>
-            <div class="muted" style="font-size:12px">选卡关闭后自动记录所选海克斯并实时重算最优出装顺序</div>
+            <strong>对局中自动检测海克斯刷新</strong>
+            <div class="muted" style="font-size:12px">静默监测屏幕海克斯三选一/四选一，无闪烁自动弹出悬浮推荐</div>
           </div>
           <input type="checkbox" class="toggle" data-cfg="autoScan" ${config?.autoScan ? 'checked' : ''}>
         </div>
         <div class="setting-row">
           <div>
-            <strong>启用游戏内极简卡顶悬浮窗</strong>
-            <div class="muted" style="font-size:12px">仅 1~2 行超紧凑胜率标签，纯鼠标穿透（需 LOL 无边框模式）</div>
+            <strong>自动追踪记录已选海克斯</strong>
+            <div class="muted" style="font-size:12px">鼠标在目标卡悬停 ≥0.32 秒并选完关闭后自动同步并动态重排出装（亦可随时按 Alt+1~4 手动秒锁）</div>
+          </div>
+          <input type="checkbox" class="toggle" data-cfg="autoTrackAugment" ${config?.autoTrackAugment !== false ? 'checked' : ''}>
+        </div>
+        <div class="setting-row">
+          <div>
+            <strong>启用游戏内高清悬浮窗</strong>
+            <div class="muted" style="font-size:12px">选人与局内均以高对比悬浮卡呈现，纯鼠标穿透（需 LOL 无边框模式）</div>
           </div>
           <input type="checkbox" class="toggle" data-cfg="overlayEnabled" ${config?.overlayEnabled ? 'checked' : ''}>
+        </div>
+        <div class="setting-row">
+          <div>
+            <strong>选人悬浮窗纵向位置</strong>
+            <div class="muted" style="font-size:12px">数值越大越贴近屏幕中部的英雄联盟选人窗口（默认 11vh）</div>
+          </div>
+          <div class="range-ctl">
+            <input type="range" class="cfg-range" min="2" max="28" step="1" data-cfg-range="overlayChampSelectTopPct" data-unit="vh" value="${Number(config?.overlayChampSelectTopPct ?? 11)}">
+            <span class="range-val" data-range-val="overlayChampSelectTopPct">${Number(config?.overlayChampSelectTopPct ?? 11)}vh</span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div>
+            <strong>局内海克斯悬浮窗纵向微调</strong>
+            <div class="muted" style="font-size:12px">正值向下更贴近游戏卡片顶部，负值向上抬高（默认 +38px）</div>
+          </div>
+          <div class="range-ctl">
+            <input type="range" class="cfg-range" min="-100" max="160" step="4" data-cfg-range="overlayOfferOffsetY" data-unit="px" value="${Number(config?.overlayOfferOffsetY ?? 38)}">
+            <span class="range-val" data-range-val="overlayOfferOffsetY">${Number(config?.overlayOfferOffsetY ?? 38) >= 0 ? '+' : ''}${Number(config?.overlayOfferOffsetY ?? 38)}px</span>
+          </div>
         </div>
         <div class="setting-row">
           <div>
@@ -1688,7 +1726,7 @@ function renderSettingsView() {
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
           <div>
             <h3 style="font-size:14px;font-weight:650">客户端版本与在线更新</h3>
-            <p class="muted" style="font-size:12px;margin-top:3px">当前版本：<strong>v${esc(appVersion)}</strong>${up.latestVersion ? ` · 线上最新：v${esc(up.latestVersion)}${sizeText}` : ''}</p>
+            <p class="muted" style="font-size:12px;margin-top:3px">当前版本：<strong>v${esc(appVersion)}</strong>${up.latestVersion ? ` · 线上最新：v${esc(up.latestVersion)}${sizeText}` : ''}${up.sourceLabel ? ` · 线路：${esc(up.sourceLabel)}` : ''}</p>
           </div>
           <span class="check-badge ${badgeCls}">${esc(badgeText)}</span>
         </div>
@@ -1696,7 +1734,7 @@ function renderSettingsView() {
         <div class="setting-row">
           <div>
             <strong>启动时自动检测客户端新版本</strong>
-            <div class="muted" style="font-size:12px">从 GitHub Releases 自动查询新版本并支持一键下载安装</div>
+            <div class="muted" style="font-size:12px">优先通过国内高速服务器直连检测与下载（无需科学上网），不可用时自动切换 GitHub 备用线路</div>
           </div>
           <input type="checkbox" class="toggle" data-cfg="autoCheckUpdate" ${config?.autoCheckUpdate !== false ? 'checked' : ''}>
         </div>
@@ -1705,7 +1743,7 @@ function renderSettingsView() {
           isDownloading
             ? `<div class="update-progress-wrap">
                 <div class="update-progress-head">
-                  <span>正在下载安装包 ${esc(up.fileName || '')}…</span>
+                  <span>正在下载安装包 ${esc(up.fileName || '')}${up.sourceLabel ? `（${esc(up.sourceLabel)}）` : ''}…</span>
                   <span>${esc(dlText)} · ${up.percent || 0}%</span>
                 </div>
                 <div class="update-progress-track"><div class="update-progress-bar" style="width:${Math.max(2, up.percent || 0)}%"></div></div>
@@ -1720,10 +1758,10 @@ function renderSettingsView() {
           <button class="btn btn-cyan" data-act="check-update" ${isChecking || isDownloading ? 'disabled' : ''}>${ico('refresh', 13)} ${isChecking ? '正在检查更新…' : '立即检查更新'}</button>
           ${
             hasUpdate && up.downloadUrl
-              ? `<button class="btn btn-gold" data-act="download-update" ${isDownloading ? 'disabled' : ''}>${ico('download', 13)} ${isDownloading ? '正在下载安装包…' : `下载并安装 v${esc(up.latestVersion)}`}</button>`
+              ? `<button class="btn btn-gold" data-act="download-update" ${isDownloading ? 'disabled' : ''}>${ico('download', 13)} ${isDownloading ? '正在下载安装包…' : `国内直连下载并安装 v${esc(up.latestVersion)}`}</button>`
               : ''
           }
-          <button class="btn btn-ghost" data-act="open-releases">GitHub Releases</button>
+          <button class="btn btn-ghost" data-act="open-releases">官网高速下载页</button>
         </div>
       </section>`;
     })()}
@@ -1806,6 +1844,21 @@ document.getElementById('sb-overlay-btn').addEventListener('click', async () => 
 });
 
 workspace.addEventListener('input', (e) => {
+  const rng = e.target.closest('[data-cfg-range]');
+  if (rng) {
+    const key = rng.dataset.cfgRange;
+    const unit = rng.dataset.unit || '';
+    const val = Number(rng.value);
+    const labelEl = workspace.querySelector(`[data-range-val="${key}"]`);
+    if (labelEl) {
+      const sign = key === 'overlayOfferOffsetY' && val >= 0 ? '+' : '';
+      labelEl.textContent = `${sign}${val}${unit}`;
+    }
+    api.updateConfig({ [key]: val }).then((updated) => {
+      config = updated;
+    });
+    return;
+  }
   const inp = e.target.closest('[data-input]');
   if (!inp) return;
   const key = inp.dataset.input;
@@ -1824,6 +1877,12 @@ workspace.addEventListener('keydown', (e) => {
 });
 
 workspace.addEventListener('change', async (e) => {
+  const rng = e.target.closest('[data-cfg-range]');
+  if (rng) {
+    config = await api.updateConfig({ [rng.dataset.cfgRange]: Number(rng.value) });
+    showToast('悬浮窗位置已保存并实时生效');
+    return;
+  }
   const chk = e.target.closest('[data-cfg]');
   if (chk) {
     config = await api.updateConfig({ [chk.dataset.cfg]: chk.checked });
@@ -2004,22 +2063,22 @@ workspace.addEventListener('click', async (e) => {
   }
 
   if (act === 'check-update') {
-    showToast('正在检查 GitHub Releases 最新版本…');
+    showToast('正在通过国内高速镜像检测最新版本…');
     updateState = await api.checkForUpdates();
-    if (updateState?.hasUpdate) showToast(`发现新版本 v${updateState.latestVersion}，可一键下载更新`);
+    if (updateState?.hasUpdate) showToast(`发现新版本 v${updateState.latestVersion}（${updateState.sourceLabel || '高速线路'}），可一键下载更新`);
     else if (updateState?.status === 'error') showToast(`检测失败：${updateState.error}`);
     else showToast(`当前 v${appVersion} 已是最新版本`);
     return paint();
   }
   if (act === 'download-update') {
-    showToast('开始下载最新安装包，完成后将自动拉起安装…');
+    showToast('开始高速下载最新安装包，完成后将自动拉起安装…');
     const res = await api.downloadAndInstallUpdate();
     if (res && !res.ok && res.error) showToast(`更新失败：${res.error}`);
     return paint();
   }
   if (act === 'open-releases') {
-    const repo = config?.updateRepo || 'chengfeixue/haidou-aram';
-    await api.openExternal(updateState?.releaseUrl || `https://github.com/${repo}/releases`);
+    const mirror = (config?.updateMirrorUrl || config?.serverUrl || 'http://47.101.35.248').replace(/\/+$/, '');
+    await api.openExternal(updateState?.releaseUrl || `${mirror}/#download`);
     return;
   }
 
@@ -2087,19 +2146,27 @@ async function loadData() {
   });
 
   api.onAutoLocked((payload) => {
+    if (payload?.augment?.id && payload?.offerIds?.length > 1) {
+      ui.editingOwnedId = payload.augment.id;
+      paint();
+    }
     if (payload?.augment?.name) {
-      showToast(`已自动记录海克斯【${payload.augment.name}】，最优出装顺序已更新`);
+      showToast(`已自动记录【${payload.augment.name}】，出装已按流派重排（若选错可点纠偏条秒切）`);
     }
   });
 
   api.onOcrStatus((st) => {
     lastOcr = st;
-    paint();
+    // Update status text in-place only — NEVER call full paint() on OCR ticks (eliminates UI flicker!)
+    const el = document.getElementById('ocr-status-line');
+    if (el) el.textContent = formatOcrStatusText(st);
   });
 
   api.onConfigUpdated((cfg) => {
     config = cfg;
-    paint();
+    if (!document.activeElement?.matches?.('[data-cfg-range]')) {
+      paint();
+    }
   });
 
   api.onUpdateStatus?.((st) => {

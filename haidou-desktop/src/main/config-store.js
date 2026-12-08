@@ -20,11 +20,15 @@ const DEFAULT_ROIS_4 = [
 
 const DEFAULT_CONFIG = {
   serverUrl: '',
+  updateMirrorUrl: 'http://47.101.35.248',
   updateRepo: 'chengfeixue/haidou-aram',
   autoCheckUpdate: true,
   autoScan: true,
-  scanIntervalMs: 850,
+  autoTrackAugment: true,
+  scanIntervalMs: 1100,
   overlayEnabled: true,
+  overlayOfferOffsetY: 38,
+  overlayChampSelectTopPct: 11,
   hotkeys: {
     scan: 'F8',
     toggleOverlay: 'Alt+X',

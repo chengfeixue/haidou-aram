@@ -1,6 +1,6 @@
 'use strict';
 
-// Shared synergy, champ-select sorting & multi-augment dynamic loadout engine.
+// Shared synergy, champ-select sorting & multi-augment dynamic loadout engine (282 augments aware).
 
 const SYNERGY_PAIRS = [
   ['1047', '1048', '关键暴击提供 50% 暴击几率，珠光护手技能暴击瞬间质变'],
@@ -89,17 +89,93 @@ const SYNERGY_PAIRS = [
 const RARITY_MAP = { silver: '白银', gold: '黄金', prismatic: '棱彩' };
 const TIER_ORDER = { S: 0, A: 1, B: 2, C: 3 };
 
+// Layer 1: Explicit augment -> direct must-have item bindings (verified against CN catalog.json)
+const AUGMENT_EXPLICIT_ITEMS = {
+  '1336': ['3031'], // 升级：无尽之刃 -> 无尽之刃
+  '1320': ['6676'], // 升级：收集者 -> 收集者
+  '1318': ['3157'], // 升级：中娅 -> 中娅沙漏
+  '1319': ['6664', '3068'], // 升级：献祭 -> 璀璨回响 / 日炎圣盾
+  '1379': ['124011'], // 升级：花晓之剑 -> 花晓之剑
+  '2140': ['3074'], // 升级：贪欲九头蛇 -> 贪欲九头蛇
+  '2143': ['6610'], // 升级：焚天 -> 焚天
+  '2157': ['6333'], // 升级：死亡之舞 -> 死亡之舞
+  '3150': ['4646'], // 升级：风暴狂涌 -> 风暴狂涌
+  '1996': ['3078', '3100', '6662', '2510'], // 升级：耀光 -> 咒刃装备
+  '1152': ['3084'], // 钢化你心 -> 心之钢
+  '7010': ['3084'], // 时光发条：心之钢 -> 心之钢
+};
+
+// Layer 2: Curated augment -> playstyle tags + archetype item pools
+const AUGMENT_ARCHETYPE_OVERRIDES = {
+  '1047': ['crit'],
+  '1048': ['crit', 'ap_haste'],
+  '3123': ['crit', 'ap_haste'],
+  '1092': ['crit', 'burn'],
+  '1077': ['crit'],
+  '1328': ['crit', 'onhit'],
+  '1080': ['crit'],
+  '1356': ['crit'],
+  '3018': ['crit'],
+  '2009': ['crit', 'ap_haste'],
+  '1225': ['onhit'],
+  '1058': ['onhit'],
+  '2010': ['onhit', 'crit'],
+  '1087': ['onhit'],
+  '1079': ['onhit'],
+  '1022': ['onhit'],
+  '1029': ['onhit', 'burn'],
+  '1036': ['burn'],
+  '1045': ['burn', 'ap_haste'],
+  '1030': ['ap_haste'],
+  '1390': ['ap_haste'],
+  '1129': ['ap_haste'],
+  '1180': ['ap_haste'],
+  '1068': ['ap_haste'],
+  '1098': ['ap_haste'],
+  '3059': ['mana', 'ap_haste'],
+  '1056': ['mana', 'hp_tank'],
+  '1041': ['hp_tank'],
+  '1013': ['hp_tank'],
+  '1353': ['hp_tank'],
+  '1181': ['hp_tank'],
+  '2102': ['hp_tank'],
+  '1152': ['hp_tank'],
+  '3263': ['resist_tank'],
+  '3264': ['resist_tank'],
+  '3265': ['resist_tank'],
+  '1063': ['resist_tank'],
+  '1141': ['heal_shield'],
+  '1095': ['heal_shield'],
+  '1037': ['heal_shield'],
+  '1118': ['heal_shield', 'crit'],
+  '1015': ['heal_shield'],
+  '3149': ['heal_shield'],
+  '1005': ['heal_shield'],
+  '1324': ['heal_shield', 'resist_tank'],
+};
+
+const ARCHETYPE_ITEMS = {
+  crit: ['3031', '6676', '3036', '3033', '6675', '3094', '3046', '3085', '3072', '3508', '4645', '3032'],
+  onhit: ['3153', '3124', '6672', '3091', '3302', '3115', '3085', '3078', '3087'],
+  burn: ['6653', '2503', '3116', '4645', '3135', '3137'],
+  ap_haste: ['3089', '4645', '4646', '3135', '3137', '6655', '4628', '4629', '3157', '3118', '3040', '3003', '3100'],
+  mana: ['3003', '3040', '3004', '3042', '3119', '3121', '6657', '6655', '2503', '3110', '3118'],
+  hp_tank: ['3084', '3083', '2501', '3748', '2502', '6664', '3068', '3065', '3119', '3121', '3053'],
+  resist_tank: ['6665', '3075', '2504', '3065', '3143', '3110', '4401', '2502', '3190', '6662'],
+  heal_shield: ['6617', '3107', '3504', '6616', '6621', '3222', '6620', '3190', '2065'],
+};
+
 const EXCLUSIVE_GROUPS = [
-  ['3003', '3040'], // Archangel's Staff & Seraph's Embrace
-  ['3004', '3042'], // Manamune & Muramana
-  ['3119', '3121'], // Winter's Approach & Fimbulwinter
-  ['3033', '3036', '6694'], // Last Whisper
-  ['3053', '3156', '6673'], // Lifeline
-  ['3068', '6664'], // Immolate
-  ['3074', '3748', '6631', '6698', '226668'], // Hydra
-  ['3078', '3100', '6662', '2510'], // Spellblade
-  ['3135', '3137'], // Percent magic penetration
-  ['2526', '2530'], // Earthen Circlet & upgrade
+  ['3003', '3040'],
+  ['3004', '3042'],
+  ['3119', '3121'],
+  ['3033', '3036', '6694'],
+  ['3053', '3156', '6673'],
+  ['3068', '6664'],
+  ['3074', '3748', '6631', '6698', '226668'],
+  ['3078', '3100', '6662', '2510'],
+  ['3135', '3137'],
+  ['2526', '2530'],
 ];
 
 const UPGRADE_EQUIVALENTS = [
@@ -226,7 +302,6 @@ function findOwnedSynergies(candidateId, ownedIds, catalog, stats) {
  * Sort champion-select pool:
  *   1. Current selected hero ALWAYS first
  *   2. Remaining bench heroes sorted by Tier (S -> A -> B -> C), then win_rate desc
- * Also flags bestSwapId if another bench hero has strictly higher win_rate than current hero.
  */
 function sortChampSelectPool(poolIds, currentHeroId, heroMap) {
   const curId = String(currentHeroId || '');
@@ -262,56 +337,140 @@ function sortChampSelectPool(poolIds, currentHeroId, heroMap) {
 }
 
 /**
- * Aggregate item affinities across ALL active augments (1..4 owned augments, or optional preview augment).
+ * Infer playstyle archetypes for any of the 282 augments from curated table + Chinese text semantics.
+ */
+function inferAugmentArchetypes(card) {
+  if (!card) return [];
+  const tags = new Set(AUGMENT_ARCHETYPE_OVERRIDES[card.id] || []);
+  const text = `${card.name || ''} ${card.description || ''}`;
+
+  if (/暴击/.test(text) && !/暴击治疗/.test(text)) tags.add('crit');
+  if (/攻击特效|攻速|攻击速度|弩箭|分裂箭/.test(text)) tags.add('onhit');
+  if (/灼烧|持续伤害|燃烧/.test(text)) tags.add('burn');
+  if (/法术强度|法强|技能急速/.test(text)) tags.add('ap_haste');
+  if (/法力值|最大法力/.test(text)) tags.add('mana');
+  if (/最大生命值|额外生命值|心之钢|体型/.test(text)) tags.add('hp_tank');
+  if (/护甲和魔法抗性|额外魔抗|额外护甲|双抗/.test(text)) tags.add('resist_tank');
+  if (/治疗和护盾|治疗效果|护盾强度|治疗友军/.test(text)) tags.add('heal_shield');
+
+  return [...tags];
+}
+
+/**
+ * Extract explicit item IDs referenced in augment name/description (e.g. 【无尽之刃】, 【中娅沙漏】).
+ */
+function extractMentionedItemIds(card, meta) {
+  const result = [];
+  if (!card || !meta) return result;
+  if (AUGMENT_EXPLICIT_ITEMS[card.id]) {
+    for (const id of AUGMENT_EXPLICIT_ITEMS[card.id]) {
+      if (meta[id]) result.push(id);
+    }
+  }
+  const matches = String(card.description || '').match(/【([^【】]{2,12})】/g) || [];
+  if (matches.length) {
+    for (const raw of matches) {
+      const name = raw.slice(1, -1);
+      for (const [itemId, info] of Object.entries(meta)) {
+        if (info?.name === name && !result.includes(itemId)) {
+          result.push(itemId);
+        }
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * Aggregate item affinities across ALL active augments (0..4) using 3 layers:
+ *   1. Official measured hero_augment_items (e.g. 命运之武器 3081)
+ *   2. Explicit upgrade/item-bound augments (e.g. 升级：无尽之刃/收集者/中娅/献祭/贪欲/焚天/死舞/心之钢)
+ *   3. Playstyle archetype item matching strictly constrained to the hero's real viable item pool!
  */
 function collectAugmentItemAffinities(heroId, augmentIds, catalog, stats) {
   const sid = String(heroId || '');
   const heroWin = stats?.heroes?.[sid]?.win_rate ?? 0.5;
   const meta = stats?.item_metadata || {};
+  const opts = stats?.build_options?.[sid] || {};
+  const heroEquipment = (opts.equipment || []).map(String);
+  const heroCoreItems = new Set(
+    (stats?.core_builds?.[sid] || []).flatMap((b) => (b.items || []).map(String)),
+  );
+  // Hero's realistic viable item pool (top 36 popular items + all core_builds items)
+  const viablePool = new Set([...heroEquipment.slice(0, 36), ...heroCoreItems]);
+  const popularityRank = new Map(heroEquipment.map((id, idx) => [id, idx]));
+
   const byItem = new Map();
+  const addAffinity = (itemId, weight, augCard, reasonTag, forceFirst = false) => {
+    if (!itemId || !meta[itemId]) return;
+    const prev = byItem.get(itemId) || {
+      itemId,
+      score: 0,
+      forceFirst: false,
+      augments: [],
+    };
+    prev.score += weight;
+    if (forceFirst) prev.forceFirst = true;
+    if (augCard && !prev.augments.some((a) => a.id === augCard.id)) {
+      prev.augments.push({
+        id: augCard.id,
+        name: augCard.name,
+        rarity: augCard.rarity || '',
+        reasonTag,
+      });
+    }
+    byItem.set(itemId, prev);
+  };
 
   const list = [...new Set((augmentIds || []).map(String).filter(Boolean))];
-  for (let idx = 0; idx < list.length; idx++) {
-    const aid = list[idx];
+  for (const aid of list) {
     const augCard = getAugmentCard(aid, catalog, stats);
+    if (!augCard) continue;
+
+    // Layer 1: Official measured hero_augment_items (e.g. Destiny's Weapon 3081)
     const measured = stats?.hero_augment_items?.[sid]?.[aid];
-    if (!measured || !Array.isArray(measured.items)) continue;
+    if (measured && Array.isArray(measured.items)) {
+      for (const row of measured.items) {
+        const itemId = String(row.item || '');
+        if (!itemId || !meta[itemId] || !row.games || row.games < 100) continue;
+        if (row.low_sample && row.games < 500) continue;
+        const wr = row.wins / row.games;
+        const ctrlWr = row.control?.games > 0 ? row.control.wins / row.control.games : heroWin;
+        const lift = wr - ctrlWr;
+        addAffinity(itemId, 0.9 + Math.max(0, lift) * 2.5, augCard, '实测首件', true);
+      }
+    }
 
-    for (const row of measured.items) {
-      const itemId = String(row.item || '');
-      if (!itemId || !meta[itemId] || !row.games || row.games < 100) continue;
-      if (row.low_sample && row.games < 500) continue;
+    // Layer 2: Explicit item upgrade / direct item-binding augments (always force-recommended!)
+    const explicitIds = extractMentionedItemIds(augCard, meta);
+    if (explicitIds.length) {
+      // If multiple alternatives (e.g. 升级：耀光 / 升级：献祭), prefer the one in hero's viablePool
+      const preferred = explicitIds.filter((id) => viablePool.has(id));
+      const targets = preferred.length ? preferred : [explicitIds[0]];
+      for (let i = 0; i < targets.length; i++) {
+        addAffinity(targets[i], 1.2 - i * 0.15, augCard, '专属升级', i === 0);
+      }
+    }
 
-      const wr = row.wins / row.games;
-      const ctrlWr =
-        row.control?.games > 0 ? row.control.wins / row.control.games : heroWin;
-      const lift = wr - ctrlWr;
-      const sampleBonus = Math.min(0.03, Math.log10(Math.max(10, row.games)) * 0.0075);
-      const itemScore = (wr - 0.5) * 1.1 + lift * 1.7 + sampleBonus;
-
-      const prev = byItem.get(itemId) || {
-        itemId,
-        score: 0,
-        bestWr: 0,
-        bestLift: -1,
-        augments: [],
-      };
-      prev.score += Math.max(0.02, itemScore + 0.12);
-      if (wr > prev.bestWr) prev.bestWr = wr;
-      if (lift > prev.bestLift) prev.bestLift = lift;
-      prev.augments.push({
-        id: aid,
-        name: augCard?.name || aid,
-        rarity: augCard?.rarity || '',
-        wr,
-        lift,
-      });
-      byItem.set(itemId, prev);
+    // Layer 3: Playstyle archetype matching strictly within this hero's viablePool
+    const archetypes = inferAugmentArchetypes(augCard);
+    for (const arch of archetypes) {
+      const archItems = ARCHETYPE_ITEMS[arch] || [];
+      for (let idx = 0; idx < archItems.length; idx++) {
+        const iid = archItems[idx];
+        if (!viablePool.has(iid)) continue;
+        const popIdx = popularityRank.has(iid) ? popularityRank.get(iid) : 30;
+        // Higher score for core/high-popularity items of this hero that match the augment archetype
+        const popFactor = Math.max(0.35, 1 - popIdx / 42);
+        const rankFactor = Math.max(0.55, 1 - idx * 0.06);
+        const coreBoost = heroCoreItems.has(iid) ? 0.14 : 0;
+        addAffinity(iid, 0.36 * popFactor * rankFactor + coreBoost, augCard, arch, false);
+      }
     }
   }
 
   return [...byItem.values()].sort(
-    (a, b) => b.score - a.score || b.bestWr - a.bestWr,
+    (a, b) => Number(b.forceFirst) - Number(a.forceFirst) || b.score - a.score,
   );
 }
 
@@ -341,7 +500,6 @@ function buildDynamicLoadouts({
   const cleanOwned = [...new Set((ownedIds || []).map(String).filter(Boolean))];
   const ownedCards = cleanOwned.map((id) => getAugmentCard(id, catalog, stats)).filter(Boolean);
 
-  // Use owned augments as primary driver; if none owned yet, allow previewing candidateAid
   const activeAugIds = cleanOwned.length
     ? cleanOwned
     : candidateAid
@@ -354,7 +512,7 @@ function buildDynamicLoadouts({
   const topSynergy = affinities[0] || null;
   const topStyle = topSynergy ? itemStyle(topSynergy.itemId, meta) : '';
 
-  // Score and sort core_builds (which preserve official ordered 3-item sequences)
+  // Score and sort core_builds so choosing e.g. Crit vs On-Hit vs AP vs Tank augments switches the whole core route!
   const rawCores = [...(stats.core_builds?.[sid] || [])]
     .filter((b) => Array.isArray(b.items) && b.items.length > 0 && b.games > 0)
     .map((b) => {
@@ -366,18 +524,18 @@ function buildDynamicLoadouts({
       for (const cid of coreIds) {
         const aff = affinityMap.get(cid);
         if (aff) {
-          fitBonus += 0.024 + Math.min(0.04, aff.score * 0.08);
+          fitBonus += 0.045 + Math.min(0.12, aff.score * 0.14);
           for (const aug of aff.augments) matchedAugNames.add(aug.name);
         }
       }
       if (topStyle) {
         const coreStyle = preferredStyle(coreIds, meta);
-        if (coreStyle === topStyle) fitBonus += 0.015;
+        if (coreStyle === topStyle) fitBonus += 0.025;
         else if (
           (topStyle === 'magic' && coreStyle === 'physical') ||
           (topStyle === 'physical' && coreStyle === 'magic')
         ) {
-          fitBonus -= 0.025;
+          fitBonus -= 0.04;
         }
       }
 
@@ -423,10 +581,18 @@ function buildDynamicLoadouts({
     };
 
     const coreStyle = preferredStyle(coreIds, meta);
-    const planSynergyFirst =
+    const shouldForceTopFirst =
       planIdx === 0 &&
       topSynergy &&
+      (topSynergy.forceFirst ||
+        topSynergy.score >= 0.42 ||
+        !coreIds.length ||
+        coreIds.includes(topSynergy.itemId));
+
+    const planSynergyFirst =
+      shouldForceTopFirst &&
       !(
+        !topSynergy.forceFirst &&
         topStyle &&
         coreStyle &&
         ((topStyle === 'magic' && coreStyle === 'physical') ||
@@ -439,7 +605,10 @@ function buildDynamicLoadouts({
     // 1. Place highest-affinity augment synergy item first on primary plan
     if (planSynergyFirst) {
       const inCore = coreIds.includes(planSynergyFirst.itemId);
-      pushEntry(planSynergyFirst.itemId, inCore ? '联动首件' : '海克斯首件');
+      pushEntry(
+        planSynergyFirst.itemId,
+        planSynergyFirst.forceFirst ? '必出首件' : inCore ? '联动首件' : '海克斯首件',
+      );
     }
 
     // 2. Follow ordered core 3-item sequence
@@ -454,6 +623,7 @@ function buildDynamicLoadouts({
       const cStyle = itemStyle(cid, meta);
       if (
         planSynergyFirst &&
+        !planSynergyFirst.forceFirst &&
         ((topStyle === 'magic' && cStyle === 'physical') ||
           (topStyle === 'physical' && cStyle === 'magic'))
       ) {
@@ -463,20 +633,23 @@ function buildDynamicLoadouts({
       pushEntry(cid, hasAff ? '联动核心' : '核心');
     }
 
-    // 3. Add remaining compatible augment-synergy items (e.g. from 2nd/3rd/4th owned augments)
+    // 3. Add remaining compatible augment-synergy items from all owned augments
     const activeStyle =
-      (planSynergyFirst ? topStyle : '') || coreStyle || preferredStyle(opts.equipment?.slice(0, 5) || [], meta);
+      (planSynergyFirst ? topStyle : '') ||
+      coreStyle ||
+      preferredStyle(opts.equipment?.slice(0, 5) || [], meta);
 
     for (const aff of affinities) {
       const aStyle = itemStyle(aff.itemId, meta);
       if (
+        !aff.forceFirst &&
         activeStyle &&
         ((activeStyle === 'magic' && aStyle === 'physical') ||
           (activeStyle === 'physical' && aStyle === 'magic'))
       ) {
         continue;
       }
-      pushEntry(aff.itemId, '海克斯联动');
+      pushEntry(aff.itemId, aff.forceFirst ? '必出联动' : '海克斯联动');
     }
 
     // 4. Fill remaining slots by style match then general build_options
@@ -490,7 +663,7 @@ function buildDynamicLoadouts({
       pushEntry(eid, '补位');
     }
 
-    // 5. Insert boots at slot #2 (standard ARAM purchase order: 1st core -> Boots -> 2nd core...)
+    // 5. Insert boots at slot #2 (1st core -> Boots -> 2nd core...)
     if (bootsId && meta[bootsId] && entries.length) {
       entries.splice(1, 0, {
         id: bootsId,
@@ -523,19 +696,19 @@ function buildDynamicLoadouts({
     });
 
     const matchedAugments = [...matchedAugSet];
-    let title = planIdx === 0 ? '★ 国服最优出装顺序' : `备选顺序 ${planIdx}`;
+    let title = planIdx === 0 ? '国服最优出装顺序' : `备选顺序 ${planIdx}`;
     let summary = '基于当前版本国服核心三件套胜率与流派顺序生成';
     if (planIdx === 0 && matchedAugments.length) {
-      title = isPreviewOnly ? '★ 首选海克斯联动顺序' : '★ 已适配本局海克斯 · 最优顺序';
+      title = isPreviewOnly ? '首选海克斯联动顺序' : '已适配本局海克斯 · 最优顺序';
       const augNames = matchedAugments.slice(0, 3).join(' + ');
       const topItemNames = orderedItems
         .filter((it) => it.synergyAugments.length)
         .slice(0, 2)
         .map((it) => it.name)
         .join('、');
-      summary = `已结合【${augNames}】动态调优顺序，优先成型 ${topItemNames || orderedItems[0]?.name || ''}`;
+      summary = `已结合【${augNames}】动态调优路线与顺位，优先成型 ${topItemNames || orderedItems[0]?.name || ''}`;
     } else if (planIdx === 0 && ownedCards.length) {
-      title = '★ 本局最优出装顺序';
+      title = '本局最优出装顺序';
       summary = `已选【${ownedCards.map((c) => c.name).join(' + ')}】，当前海克斯偏通用增益，沿用最高胜率核心顺序`;
     }
 
@@ -559,7 +732,7 @@ function buildDynamicLoadouts({
 }
 
 /**
- * Determine whether the current 3-offer roll is weak enough to advise rerolling.
+ * Determine whether the current 3/4-offer roll is weak enough to advise rerolling.
  */
 function computeRerollAdvice(evaluatedOffers) {
   const filled = (evaluatedOffers || []).filter((o) => o && !o.empty);
@@ -703,6 +876,7 @@ module.exports = {
   getHeroSummary,
   getAugmentCard,
   findOwnedSynergies,
+  inferAugmentArchetypes,
   sortChampSelectPool,
   buildDynamicLoadouts,
   computeRerollAdvice,

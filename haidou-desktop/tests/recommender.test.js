@@ -9,6 +9,8 @@ const {
   sortChampSelectPool,
   buildDynamicLoadouts,
   computeRerollAdvice,
+  inferAugmentArchetypes,
+  getAugmentCard,
 } = require('../src/shared/recommender');
 
 const catalog = JSON.parse(
@@ -148,4 +150,74 @@ test('computeRerollAdvice triggers when all rolled augments have negative delta 
     { empty: false, hasHeroWin: true, delta: -1.5, effectiveWin: 0.49, synergies: [] },
   ]);
   assert.equal(goodAdvice.shouldReroll, false);
+});
+
+test('explicit upgrade augments force-promote their signature item to slot 1', () => {
+  // 1336 = 升级：无尽之刃 -> 3031 无尽之刃 on Yasuo (157)
+  const iePlan = buildDynamicLoadouts({
+    heroId: '157',
+    ownedIds: ['1336'],
+    boughtItems: [],
+    catalog,
+    stats,
+  });
+  assert.ok(iePlan.primaryPlan);
+  assert.equal(iePlan.primaryPlan.items[0].id, '3031', 'Infinity Edge should be forced to slot 1');
+  assert.ok(iePlan.primaryPlan.items[0].synergyAugments.length >= 1);
+
+  // 1318 = 升级：中娅 -> 3157 中娅沙漏 on Lux (99)
+  const zhonyaPlan = buildDynamicLoadouts({
+    heroId: '99',
+    ownedIds: ['1318'],
+    boughtItems: [],
+    catalog,
+    stats,
+  });
+  assert.ok(zhonyaPlan.primaryPlan);
+  assert.equal(zhonyaPlan.primaryPlan.items[0].id, '3157', 'Zhonya should be forced to slot 1');
+});
+
+test('archetype inference dynamically adapts Master Yi (11) builds for Crit vs On-Hit augments', () => {
+  const critBuild = buildDynamicLoadouts({
+    heroId: '11',
+    ownedIds: ['1047'], // 关键暴击 (crit)
+    boughtItems: [],
+    catalog,
+    stats,
+  });
+  const onHitBuild = buildDynamicLoadouts({
+    heroId: '11',
+    ownedIds: ['1225'], // 双刀流 (on-hit)
+    boughtItems: [],
+    catalog,
+    stats,
+  });
+
+  const critIds = critBuild.primaryPlan.items.map((i) => i.id);
+  const onHitIds = onHitBuild.primaryPlan.items.map((i) => i.id);
+
+  assert.ok(
+    critBuild.primaryPlan.items.some((i) => i.synergyAugments.length > 0),
+    'Crit augment should tag matching crit items with synergyAugments',
+  );
+  assert.ok(
+    onHitBuild.primaryPlan.items.some((i) => i.synergyAugments.length > 0),
+    'On-hit augment should tag matching on-hit items with synergyAugments',
+  );
+  assert.notDeepEqual(
+    critIds.slice(0, 3),
+    onHitIds.slice(0, 3),
+    'Crit vs On-Hit augments should produce different primary build paths',
+  );
+});
+
+test('inferAugmentArchetypes classifies diverse augments accurately', () => {
+  const critCard = getAugmentCard('1047', catalog, stats);
+  assert.ok(inferAugmentArchetypes(critCard).includes('crit'));
+
+  const healCard = getAugmentCard('1141', catalog, stats); // 全心为你
+  assert.ok(inferAugmentArchetypes(healCard).includes('heal_shield'));
+
+  const tankCard = getAugmentCard('1041', catalog, stats); // 歌利亚巨人
+  assert.ok(inferAugmentArchetypes(tankCard).includes('hp_tank'));
 });
