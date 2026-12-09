@@ -84,6 +84,7 @@ const state = {
   open: new Set(),
   // Catalog sub-view
   catalogTab: 'list',
+  catalogPreviewId: '',
   archetype: SYNERGY_ARCHETYPES[0].id,
   // Black Tech & Meta Red/Black Lists (#combos)
   comboTab: 'gods', // 'gods' | 'redblack' | 'archetypes'
@@ -203,53 +204,60 @@ function showDownload() {
 
   return `<div class="dl-page">
     <section class="dl-hero">
-      <div class="dl-badge-row">
-        <span class="dl-pill">Windows 10 / 11 (64 位)</span>
-        <span class="dl-pill is-cyan">当前最新 v${esc(rel.version)}</span>
-        <span class="dl-pill is-cyan">零内存注入 · 本地 WinRT OCR</span>
+      <div class="dl-intro">
+        <div class="dl-badge-row">
+          <span class="dl-pill">Windows 10 / 11 (64 位)</span>
+          <span class="dl-pill">v${esc(rel.version)}</span>
+          <span class="dl-pill">零内存注入 · 本地 WinRT OCR</span>
+        </div>
+        <h1>海斗图谱 PC 实时助手</h1>
+        <p class="dl-tagline">大乱斗专属 LCU 实时同步与局内追踪</p>
+        <p class="dl-lead">
+          通过只读 LCU 同步选人与战绩，本地 OCR 识别局内海克斯，并实时重排 6 格推荐出装。
+        </p>
+        <div class="dl-actions">
+          <a class="dl-btn dl-btn-primary" href="${esc(setupHref)}" target="_blank" rel="noreferrer"${isDirectSetup ? ' download' : ''}>
+            ↓ ${isDirectSetup ? `下载 Windows 安装版${fmtSize(rel.setupSize)}` : '前往 GitHub Releases 下载安装包'}
+          </a>
+          ${
+            isDirectPortable
+              ? `<a class="dl-btn dl-btn-secondary" href="${esc(portableHref)}" target="_blank" rel="noreferrer" download>下载绿色免安装版${fmtSize(rel.portableSize)}</a>`
+              : `<a class="dl-btn dl-btn-secondary" href="${esc(portableHref)}" target="_blank" rel="noreferrer">查看绿色免安装版</a>`
+          }
+          <a class="dl-btn dl-btn-ghost" href="${esc(rel.releaseUrl)}" target="_blank" rel="noreferrer">查看全部版本与更新日志 →</a>
+        </div>
+        <div class="dl-meta">
+          ${
+            rel.loading
+              ? '正在检测最新客户端发行版…'
+              : isDirectSetup
+                ? `文件：${esc(rel.setupName)}${rel.publishedAt ? ` · 发布时间：${esc(time(rel.publishedAt))}` : ''} · 支持客户端内置一键检测更新`
+                : '提示：仓库发布新版本 Release 后，此页面会自动显示一键直链安装包。'
+          }
+        </div>
       </div>
-      <h1>海斗图谱 Windows PC 实时助手客户端</h1>
-      <p class="dl-lead">
-        专为海克斯大乱斗打造的开源桌面伴侣：选人当前选中置顶并实时同步推荐出装，内置战绩复盘与 10 人开黑车队识别，局内自动追踪已选海克斯并按适配海克斯动态重排最优 6 格出装顺序。
-      </p>
-      <div class="dl-actions">
-        <a class="dl-btn dl-btn-primary" href="${esc(setupHref)}" target="_blank" rel="noreferrer"${isDirectSetup ? ' download' : ''}>
-          ⬇ ${isDirectSetup ? `下载 Windows 安装版${fmtSize(rel.setupSize)}` : '前往 GitHub Releases 下载安装包'}
-        </a>
-        ${
-          isDirectPortable
-            ? `<a class="dl-btn dl-btn-secondary" href="${esc(portableHref)}" target="_blank" rel="noreferrer" download>📦 下载绿色免安装版${fmtSize(rel.portableSize)}</a>`
-            : ''
-        }
-        <a class="dl-btn dl-btn-ghost" href="${esc(rel.releaseUrl)}" target="_blank" rel="noreferrer">查看全部版本与更新日志 →</a>
-      </div>
-      <div class="dl-meta">
-        ${
-          rel.loading
-            ? '正在检测最新客户端发行版…'
-            : isDirectSetup
-              ? `文件：${esc(rel.setupName)}${rel.publishedAt ? ` · 发布时间：${esc(time(rel.publishedAt))}` : ''} · 支持客户端内置一键检测更新`
-              : '提示：仓库发布新版本 Release 后，此页面会自动显示一键直链安装包。'
-        }
-      </div>
+      <figure class="dl-preview">
+        <img src="assets/overlay-preview.webp" alt="嚎哭深渊实景上的三选一推荐浮窗与动态出装条" width="960" height="540">
+        <figcaption>局内悬浮窗预览</figcaption>
+      </figure>
     </section>
 
-    <section class="dl-feature-grid">
+    <section class="dl-feature-grid" aria-label="客户端功能">
       <article class="dl-feature-card">
-        <strong>选人置顶与实时出装联动</strong>
+        <span class="dl-feature-mark" aria-hidden="true">⚔</span><strong>选人置顶与实时出装联动</strong>
         <p>通过本地只读 LCU 接口自动捕获初始 2~3 张英雄卡牌与备选池，当前选中固定排首位、其余按 S→C 等级排序，下方直接展开 6 格推荐出装与核心海克斯，换英雄即刻刷新。</p>
       </article>
       <article class="dl-feature-card">
-        <strong>战绩复盘与 10 人开黑识别</strong>
+        <span class="dl-feature-mark" aria-hidden="true">◎</span><strong>战绩复盘与 10 人开黑识别</strong>
         <p>免 API Key 拉取自己或任意玩家近 20 场战绩与海克斯选取，自动生成海斗复盘看板（本命英雄、本命海克斯、搭子红黑榜），展开单场自动识别红蓝双方所有开黑车队。</p>
       </article>
       <article class="dl-feature-card">
-        <strong>海克斯自动追踪 & 动态最优出装</strong>
+        <span class="dl-feature-mark" aria-hidden="true">⬡</span><strong>海克斯自动追踪 & 动态最优出装</strong>
         <p>支持 3 卡与 4 卡传送门离线 OCR 与重随提醒，选卡关闭后零钩子自动同步已选海克斯，综合全部已选海克斯实时重算第 1→6 件最优出装顺序并标记已购与下一件。</p>
       </article>
       <article class="dl-feature-card">
-        <strong>极简悬浮窗 & 一键在线升级</strong>
-        <p>100% 零内存注入，三选一仅在卡顶浮出 1~2 行极简胜率与联动徽章，绝不遮挡画面；内置国服 3,585 万场数据热同步与 GitHub Releases 一键下载更新。</p>
+        <span class="dl-feature-mark" aria-hidden="true">▣</span><strong>极简悬浮窗 & 一键在线升级</strong>
+        <p>卡顶显示组合胜率与联动提示，支持数据热同步和 GitHub Releases 在线更新。</p>
       </article>
     </section>
 
@@ -258,7 +266,7 @@ function showDownload() {
       <ol class="dl-steps-list">
         <li><strong>1. 下载并安装客户端</strong>推荐下载安装版（Setup.exe）或绿色便携版，双击启动后可在后台托盘常驻。</li>
         <li><strong>2. 游戏画面设为「无边框」</strong>在英雄联盟视频设置中选择「无边框窗口」，即可在游戏画面上方直接看到透明推荐浮层。</li>
-        <li><strong>3. 开局自动联动 / F8 随时重扫</strong>选人与进游戏均全自动识别；局内重随海克斯后按 <kbd>F8</kbd> 即可 40ms 重扫，<kbd>Alt+X</kbd> 随时显隐浮窗。</li>
+        <li><strong>3. 开局自动联动 / F8 随时重扫</strong>选人与进游戏均全自动识别；局内重随海克斯后按 <kbd>F8</kbd> 即可重扫，<kbd>Alt+X</kbd> 随时显隐浮窗。</li>
       </ol>
     </section>
   </div>`;
@@ -296,6 +304,9 @@ const picture = (url, cls, loading = 'lazy') =>
   url
     ? `<img class="${cls}" src="${esc(url)}" alt="" loading="${loading}" width="44" height="44">`
     : `<span class="${cls}" aria-hidden="true"></span>`;
+
+const augmentEmblem = (row, loading = 'lazy') =>
+  `<span class="augment-emblem rarity-${rarityStyles[row.rarity] ?? 'unknown'}">${picture(row.icon, 'emblem-img', loading)}</span>`;
 
 const rarityBadge = (value) =>
   value
@@ -414,7 +425,7 @@ function rarityPills(currentValue, action = 'filter-rarity') {
   return `<div class="segments" role="group" aria-label="稀有度筛选">${items
     .map(
       ([val, text]) =>
-        `<button type="button" class="segment" data-action="${action}" data-id="${val}" aria-pressed="${currentValue === val}">${text}</button>`,
+        `<button type="button" class="segment" data-action="${action}" data-id="${val}" aria-pressed="${currentValue === val}">${val ? `<span class="rarity-glyph rarity-${rarityStyles[val]}" aria-hidden="true"></span>` : ''}${text}</button>`,
     )
     .join('')}</div>`;
 }
@@ -491,15 +502,13 @@ function renderMetaTrends(allHeroes) {
   return `<section class="meta-trends" aria-label="版本风向标">
     <div class="trend-card">
       <div class="trend-card-head">
-        <span class="trend-card-title is-up">▲ 版本飙升黑马</span>
-        <small class="fine">对比上期胜率涨幅</small>
+        <span class="trend-card-title is-up"><svg class="hx-ico" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><use href="assets/hextech/role-icons.svg#trend-up"/></svg>版本飙升</span>
       </div>
       <div class="trend-chips">${risers.map((h) => item(h, true)).join('')}</div>
     </div>
     <div class="trend-card">
       <div class="trend-card-head">
-        <span class="trend-card-title is-down">▼ 版本降温英雄</span>
-        <small class="fine">对比上期胜率降幅</small>
+        <span class="trend-card-title is-down"><svg class="hx-ico" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><use href="assets/hextech/role-icons.svg#trend-down"/></svg>版本降温</span>
       </div>
       <div class="trend-chips">${fallers.map((h) => item(h, false)).join('')}</div>
     </div>
@@ -560,13 +569,13 @@ function showHeroes() {
     );
   }
 
-  const roleBar = `<div class="segments" role="group" aria-label="英雄职业">${[
+  const roleBar = `<div class="segments role-segments" role="group" aria-label="英雄职业">${[
     ['', '全部'],
     ...Object.entries(heroRoles),
   ]
     .map(
       ([id, label]) =>
-        `<button type="button" class="segment" data-action="filter-role" data-id="${id}" aria-pressed="${state.role === id}">${label}</button>`,
+        `<button type="button" class="segment" data-action="filter-role" data-id="${id}" aria-pressed="${state.role === id}"><svg class="hx-role-ico" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><use href="assets/hextech/role-icons.svg#role-${id || 'all'}"/></svg><span>${label}</span></button>`,
     )
     .join('')}</div>`;
 
@@ -579,6 +588,8 @@ function showHeroes() {
     const roles = (row.roles ?? []).map((r) => heroRoles[r]).filter(Boolean).join(' · ');
     const fav = isFavorite(row.id);
     const drafted = inDraft(row.id);
+    const core = current.core_builds?.[row.id]?.reduce((best, entry) => !best || entry.games > best.games ? entry : best, null);
+    const coreItems = (core?.items ?? []).map((id) => current.item_metadata?.[id]).filter(Boolean);
     return `<tr>
       <td>${rankBadge(row.rank)}</td>
       <td>
@@ -604,32 +615,35 @@ function showHeroes() {
           ${trendBadge(row.deltaApp)}
         </div>
       </td>
+      <td class="hero-core-column">${coreItems.length
+        ? `<div class="hero-core-items" aria-label="最高样本核心出装">${coreItems.map((item) => `<img src="${esc(item.icon)}" alt="${esc(item.name)}" title="${esc(item.name)}" loading="lazy" width="24" height="24">`).join('')}</div>`
+        : '—'}</td>
       <td>
         <div class="row-actions">
           <button type="button" class="icon-btn" data-action="toggle-fav" data-id="${row.id}" aria-pressed="${fav}" title="${fav ? '取消收藏' : '收藏本命'}">★</button>
-          <button type="button" class="icon-btn is-draft" data-action="toggle-draft" data-id="${row.id}" aria-pressed="${drafted}" title="${drafted ? '移出选人对比' : '加入选人对比'}">${drafted ? '✓' : 'VS'}</button>
+          <button type="button" class="icon-btn is-draft" data-action="toggle-draft" data-id="${row.id}" aria-pressed="${drafted}" title="${drafted ? '移出选人对比' : '加入选人对比'}">${drafted ? '✓ 已加入' : 'VS 对比'}</button>
         </div>
       </td>
     </tr>`;
   };
 
-  return `<section class="page" aria-labelledby="ranking-title">
-    <header class="page-header">
+  return `<section class="page ranking-page" aria-labelledby="ranking-title">
+    <header class="page-header ranking-banner">
       <div class="page-title-group">
         <h1 id="ranking-title">国服英雄强度榜</h1>
+        <span class="ranking-kicker" lang="en">HEXTECH ARAM CHAMPION TIER LIST</span>
         <p class="page-subtitle">支持拼音首字母与外号速查（如 js / vn / 瞎子 / 狗头），点 VS 即可加入选人对比</p>
       </div>
       ${metaStrip([
         ['版本', patchLabel(current.patch)],
         ['有效对局', count(current.matches)],
-        ['统计截至', time(current.snapshot_at)],
       ])}
     </header>
 
-    ${renderQuickDock(heroMap)}
     ${!state.query && !state.role ? renderMetaTrends(allHeroes) : ''}
+    ${renderQuickDock(heroMap)}
 
-    <div class="panel">
+    <div class="panel ranking-panel">
       <div class="panel-toolbar">
         ${roleBar}
         <div class="controls">
@@ -661,7 +675,8 @@ function showHeroes() {
                     <th scope="col">梯队</th>
                     <th scope="col" class="${state.sort === 'win_rate' ? 'rate-active' : ''}">胜率</th>
                     <th scope="col" class="${state.sort === 'appearance' ? 'rate-active' : ''}">登场率</th>
-                    <th scope="col">快捷</th>
+                    <th scope="col" class="hero-core-column">核心出装</th>
+                    <th scope="col">操作</th>
                   </tr>
                 </thead>
                 <tbody data-page-items>${pageRows(filtered, renderRow)}</tbody>
@@ -1510,8 +1525,8 @@ function showCombosGods(current) {
   return `
     <div class="combo-filter-bar">
       <div class="pill-group" role="group" aria-label="排序维度">
-        <button type="button" class="pill" data-action="combo-sort" data-id="delta" aria-pressed="${state.comboSort === 'delta'}">质变胜差暴涨最高</button>
-        <button type="button" class="pill" data-action="combo-sort" data-id="win_rate" aria-pressed="${state.comboSort === 'win_rate'}">绝对胜率天花板</button>
+        <button type="button" class="pill" data-action="combo-sort" data-id="delta" aria-pressed="${state.comboSort === 'delta'}">胜差优先</button>
+        <button type="button" class="pill" data-action="combo-sort" data-id="win_rate" aria-pressed="${state.comboSort === 'win_rate'}">组合胜率优先</button>
       </div>
       <div class="pill-group" role="group" aria-label="海克斯稀有度">
         ${['', '棱彩', '黄金', '白银']
@@ -1536,43 +1551,27 @@ function showCombosGods(current) {
         filtered.length
           ? filtered
               .map((c, i) => {
-                const rCls = rarityStyles[c.aug.rarity] || 'silver';
-                return `<a class="god-combo-card rarity-${rCls}" href="#hero/${c.hero.id}">
-                  <div class="god-combo-top">
-                    <span class="god-rank${i < 3 ? ' is-top' : ''}">#${i + 1}</span>
-                    ${rarityBadge(c.aug.rarity)}
-                    <span class="god-delta num-win">${c.delta >= 0 ? '+' : ''}${c.delta.toFixed(2)}% 胜差</span>
-                  </div>
+                const featured = i < 3;
+                const splash = featured && c.hero.alias
+                  ? `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${encodeURIComponent(c.hero.alias)}_0.jpg`
+                  : '';
+                const signClass = c.delta >= 0 ? 'num-win' : 'num-loss';
+                return `<a class="god-combo-card rarity-${rarityStyles[c.aug.rarity] ?? 'unknown'}${featured ? ' is-featured' : ''}" href="#hero/${c.hero.id}">
+                  ${splash ? picture(splash, 'god-splash', 'eager') : ''}
+                  <span class="god-rank">TOP ${i + 1} · ${esc(c.aug.rarity)}${featured ? '神级质变' : ''}</span>
                   <div class="god-pair-row">
-                    <div class="god-entity">
-                      ${picture(c.hero.icon, 'god-hero-img', 'lazy')}
-                      <div class="god-entity-meta">
-                        <strong>${esc(c.hero.name)}</strong>
-                        <small>${c.hero.tier}级 · 均值 ${pct(c.hero.win_rate)}</small>
-                      </div>
-                    </div>
-                    <span class="god-times">×</span>
-                    <div class="god-entity">
-                      ${picture(c.aug.icon, `god-aug-img aug-tone-${rCls}`, 'lazy')}
-                      <div class="god-entity-meta">
-                        <strong>${esc(c.aug.name)}</strong>
-                        <small>${count(c.games)} 局样本</small>
-                      </div>
-                    </div>
+                    <div class="god-entity">${picture(c.hero.icon, 'god-hero-img')}<strong>${esc(c.hero.name)}</strong></div>
+                    <span class="god-connector" aria-hidden="true"></span>
+                    <div class="god-entity">${augmentEmblem(c.aug)}<strong>${esc(c.aug.name)}</strong></div>
                   </div>
                   <div class="god-combo-foot">
-                    <div class="god-wr-box">
-                      <span class="muted">组合胜率</span>
-                      <strong class="num-win">${pct(c.winRate)}</strong>
-                    </div>
-                    ${
-                      c.topItem
-                        ? `<div class="god-item-hint" title="联动高胜率首件：${esc(c.topItem.name)}">
-                            ${picture(c.topItem.icon, 'god-item-img', 'lazy')}
-                            <span>搭 ${esc(c.topItem.name)}</span>
-                          </div>`
-                        : `<span class="muted" style="font-size:0.76rem">查看出装与详情 →</span>`
-                    }
+                    <div class="god-delta ${signClass}">${c.delta > 0 ? '+' : ''}${c.delta.toFixed(2)}% <small>胜差</small></div>
+                    <dl class="god-stat">
+                      <div><dt>胜率跃迁</dt><dd>${pct(c.hero.win_rate)} → <strong>${pct(c.winRate)}</strong></dd></div>
+                      <div><dt>样本</dt><dd>${count(c.games)} 场</dd></div>
+                      ${Number.isFinite(c.pick) ? `<div><dt>持有率</dt><dd>${pct(c.pick)}</dd></div>` : ''}
+                    </dl>
+                    ${c.topItem ? `<span class="god-item-hint">${picture(c.topItem.icon, 'god-item-img')}搭 ${esc(c.topItem.name)}</span>` : ''}
                   </div>
                 </a>`;
               })
@@ -1791,11 +1790,11 @@ function showCombosArchetypes(current) {
 function showCombos() {
   const current = activeStats();
   const sampleText = current?.matches ? `${Math.round(current.matches / 10000)} 万场` : '最新';
-  return `<section class="page" aria-labelledby="combos-title">
+  return `<section class="page tactical-page" aria-labelledby="combos-title">
     <div class="helper-mode-bar">
       <div class="page-title-group">
         <h1 id="combos-title">黑科技与版本红黑榜</h1>
-        <p class="page-subtitle">基于国服 ${sampleText}有效样本，实时挖掘质变级「英雄 × 海克斯」天花板、版本红黑榜与七大流派</p>
+        <p class="page-subtitle">基于国服 ${sampleText}有效样本，发掘高胜差英雄与海克斯组合</p>
       </div>
       <div class="segmented-switch" role="group" aria-label="黑科技板块切换">
         <button type="button" class="segment" data-action="combo-tab" data-id="gods" aria-pressed="${state.comboTab === 'gods'}">神级质变榜</button>
@@ -1899,6 +1898,59 @@ function showArchetypesView() {
     }`;
 }
 
+function fittingHeroes(row, limit = fittingHeroLimit) {
+  const current = catalogStats();
+  return Object.entries(current?.hero_augments ?? {})
+    .flatMap(([heroId, augs]) => {
+      const heroRow = current.heroes?.[heroId];
+      const sample = augs[row.id];
+      return heroRow && sample && !sample.low_sample && sample.games > 0 && Number.isFinite(sample.pick)
+        ? [
+            {
+              id: heroId,
+              name: heroRow.name,
+              icon: heroRow.icon,
+              pick: sample.pick,
+              win_rate: sample.win_rate,
+              games: sample.games,
+            },
+          ]
+        : [];
+    })
+    .sort(sortBy('pick'))
+    .slice(0, limit);
+}
+
+function renderCatalogPreview(row, ratedAugments) {
+  if (!row) return empty('筛选结果中的海克斯会在这里显示。');
+
+  const fitting = fittingHeroes(row, 4);
+  const rate = row.stats?.win_rate;
+  const peers = ratedAugments.filter((entry) => entry.rarity === row.rarity && Number.isFinite(entry.stats?.win_rate));
+  const stars = Number.isFinite(rate) && peers.length
+    ? Math.max(1, Math.ceil(5 * peers.filter((entry) => entry.stats.win_rate <= rate).length / peers.length))
+    : 0;
+  return `<div class="catalog-preview-content">
+    <div class="preview-identity">
+      ${augmentEmblem(row, 'eager')}
+      <div><h3>${esc(row.name)}</h3>${rarityBadge(row.rarity)}</div>
+    </div>
+    <dl class="preview-metrics">
+      <div><dt>全榜胜率</dt><dd class="core-rate">${pct(rate)}</dd></div>
+      <div><dt>登场率</dt><dd>${pct(row.stats?.appearance)}</dd></div>
+      <div title="按同稀有度全榜胜率分为五档"><dt>推荐度</dt><dd class="preview-stars" aria-label="${stars ? `${stars} 星，满分 5 星` : '暂无样本'}">${stars ? '★'.repeat(stars) + '☆'.repeat(5 - stars) : '—'}</dd></div>
+    </dl>
+    <p class="preview-description">${esc(row.description || '当前版本暂无强化说明。')}</p>
+    <h4>最佳契合英雄 Top 4</h4>
+    ${fitting.length ? `<ul class="preview-heroes">${fitting.map((hero) => `<li>
+      <a href="#hero/${hero.id}" title="持有率 ${pct(hero.pick)} · ${count(hero.games)} 场">
+        ${picture(hero.icon, 'portrait')}<strong>${esc(hero.name)}</strong><small>${pct(hero.win_rate)}</small>
+      </a>
+    </li>`).join('')}</ul>` : '<p class="fine">暂无样本充足的适配英雄。</p>'}
+    <a class="btn btn-primary preview-link" href="#augments/${row.id}">查看完整详情与联动 →</a>
+  </div>`;
+}
+
 function showCatalog() {
   if (!catalog) {
     return `<section class="page"><div class="page-header"><h1>海克斯图鉴</h1></div>${empty('等待客户端海克斯资料就绪。')}</section>`;
@@ -1940,24 +1992,26 @@ function showCatalog() {
       );
     }
     tailTotal = filtered.length;
+    const selected = filtered.find(({ row }) => row.id === state.catalogPreviewId)?.row ?? filtered[0]?.row;
 
     const renderEntry = ({ row, rank }) => {
       const snippet = (row.description || '').replace(/\s+/g, ' ');
-      return `<li><a class="catalog-entry rarity-${rarityStyles[row.rarity] ?? 'unknown'}" href="#augments/${row.id}">
+      return `<li><button type="button" class="catalog-entry" data-action="catalog-preview" data-id="${row.id}" aria-controls="catalog-preview" aria-pressed="${row.id === selected?.id}">
         <span class="catalog-rank">${rankBadge(rank)}</span>
         <span class="catalog-name">
-          ${picture(row.icon, 'augment-icon')}
+          ${augmentEmblem(row)}
           <span class="catalog-name-meta">
             <span class="catalog-name-line"><strong>${esc(row.name)}</strong>${rarityBadge(row.rarity)}</span>
             ${snippet ? `<span class="catalog-snippet">${esc(snippet)}</span>` : ''}
           </span>
         </span>
-        <span class="catalog-rate"><span class="rank-rate${state.sort === 'win_rate' ? ' rate-active' : ''}">${pct(row.stats?.win_rate)}</span></span>
+        <span class="catalog-rate"><span class="rank-rate${state.sort === 'win_rate' ? ' rate-active' : ''}">${pct(row.stats?.win_rate)}</span>${winBar(row.stats?.win_rate)}</span>
         <span class="catalog-rate"><span class="rank-rate${state.sort === 'appearance' ? ' rate-active' : ''}">${pct(row.stats?.appearance)}</span></span>
-      </a></li>`;
+      </button></li>`;
     };
 
-    bodyHtml = `<div class="panel">
+    bodyHtml = `<div class="catalog-layout">
+    <div class="catalog-rankings">
       <div class="panel-toolbar">
         ${rarityPills(state.rarity)}
         <div class="controls">
@@ -1970,7 +2024,6 @@ function showCatalog() {
       </div>
       <div class="panel-subbar">
         <span>共 ${filtered.length} 项海克斯</span>
-        <span>点击任意条目查看适配英雄与联动</span>
       </div>
       ${
         filtered.length
@@ -1985,10 +2038,15 @@ function showCatalog() {
             </div>`
           : empty('没有匹配的海克斯，试试换个关键词或拼音首字母。')
       }
+    </div>
+    <aside class="catalog-preview" id="catalog-preview" aria-labelledby="preview-title">
+      <h2 id="preview-title">海克斯详情速览</h2>
+      <div aria-live="polite">${renderCatalogPreview(selected, list)}</div>
+    </aside>
     </div>`;
   }
 
-  return `<section class="page" aria-labelledby="catalog-title">
+  return `<section class="page tactical-page" aria-labelledby="catalog-title">
     <header class="page-header">
       <div class="page-title-group">
         <h1 id="catalog-title">海克斯图鉴</h1>
@@ -2016,28 +2074,8 @@ function showAugment(id) {
     return `${back}<div class="detail-heading"><div><h1>海克斯详情</h1><p class="detail-subtitle">当前版本未找到该海克斯。</p></div></div>`;
   }
 
-  const current = catalogStats();
   const related = relatedAugments(row.id, eligibleSynergyCard);
-
-  const fitting = Object.entries(current?.hero_augments ?? {})
-    .flatMap(([heroId, augs]) => {
-      const heroRow = current.heroes?.[heroId];
-      const sample = augs[row.id];
-      return heroRow && sample && !sample.low_sample && sample.games > 0 && Number.isFinite(sample.pick)
-        ? [
-            {
-              id: heroId,
-              name: heroRow.name,
-              icon: heroRow.icon,
-              pick: sample.pick,
-              win_rate: sample.win_rate,
-              games: sample.games,
-            },
-          ]
-        : [];
-    })
-    .sort(sortBy('pick'))
-    .slice(0, fittingHeroLimit);
+  const fitting = fittingHeroes(row);
 
   return `${back}
     <header class="detail-heading rarity-${rarityStyles[row.rarity] ?? 'unknown'}">
@@ -2541,6 +2579,14 @@ function handleAction(action, id, extra = {}) {
     case 'catalog-tab':
       state.catalogTab = id;
       location.hash = id === 'synergies' ? '#augments/synergies' : '#augments';
+      return;
+    case 'catalog-preview':
+      state.catalogPreviewId = id;
+      paint();
+      main.querySelector(`[data-action="catalog-preview"][data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+      if (window.matchMedia('(max-width: 820px)').matches) {
+        main.querySelector('#catalog-preview')?.scrollIntoView({ block: 'nearest' });
+      }
       return;
     case 'select-archetype':
       state.archetype = id;

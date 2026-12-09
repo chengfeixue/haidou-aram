@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 340" preserveAspectRatio="none" fill="none">
+  <defs>
+    <linearGradient id="cardBrass" x1="0" y1="0" x2="380" y2="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F0E6D2" stop-opacity="0.85"/>
+      <stop offset="45%" stop-color="#C8AA6E" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#C8AA6E" stop-opacity="0.72"/>
+    </linearGradient>
+  </defs>
+  <polygon points="12,1 368,1 379,12 379,328 368,339 12,339 1,328 1,12" stroke="url(#cardBrass)" stroke-width="1.4"/>
+  <polygon points="16,6 364,6 374,16 374,324 364,334 16,334 6,324 6,16" stroke="#C8AA6E" stroke-opacity="0.16" stroke-width="0.9"/>
+  <path d="M1 28V12L12 1H32M348 1H368L379 12V28M1 312V328L12 339H32M348 339H368L379 328V312" stroke="#F0E6D2" stroke-opacity="0.9" stroke-width="1.8"/>
+</svg>

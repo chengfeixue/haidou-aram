@@ -10,6 +10,8 @@ const api = window.haidouDesktop;
 const workspace = document.getElementById('workspace');
 const sbLiveCard = document.getElementById('sb-live-card');
 const sbPatch = document.getElementById('sb-patch');
+const titleVersion = document.getElementById('desktop-version');
+const lcuStatus = document.getElementById('lcu-status');
 const toastEl = document.getElementById('toast');
 
 const heroRoles = {
@@ -50,7 +52,7 @@ function ico(name, size = 14) {
   return `<span class="ico" aria-hidden="true"><svg viewBox="0 0 20 20" width="${size}" height="${size}" fill="none">${path}</svg></span>`;
 }
 
-let appVersion = '2.3.1';
+let appVersion = '2.3.2';
 let updateState = null;
 let catalog = null;
 let stats = null;
@@ -214,6 +216,13 @@ function augImg(icon, rarity, attrs = '') {
   return `<img class="${augIconCls(rarity)}" src="${esc(icon)}" alt="" ${attrs}>`;
 }
 
+function augEmblem(row) {
+  const rarity = rarityCls[row.rarity] || 'silver';
+  return `<span class="aug-emblem aug-hex-${rarity}">${row.icon
+    ? `<img src="${esc(row.icon)}" alt="">`
+    : '<span aria-hidden="true">◆</span>'}</span>`;
+}
+
 function tierTag(tier) {
   return `<span class="tier tier-${tier.toLowerCase()}">${tier}</span>`;
 }
@@ -272,17 +281,18 @@ function cleanPlanTitle(title = '') {
   return String(title).replace(/^[★✦⚡\s]+/, '');
 }
 
-function renderDynamicLoadoutSection(loadoutData, { showBoughtStatus = false } = {}) {
+function renderDynamicLoadoutSection(loadoutData, { showBoughtStatus = false, ownedPanel = '' } = {}) {
   const plans = loadoutData?.plans || [];
-  if (!plans.length) return '';
+  if (!plans.length) return ownedPanel ? `<section class="card">${ownedPanel}</section>` : '';
   const safeIdx = Math.min(ui.activePlanIdx, plans.length - 1);
   const plan = plans[safeIdx] || plans[0];
 
-  return `<div class="card" style="padding:16px 18px;gap:12px">
+  return `<section class="card loadout-section">
+    <h3>海克斯动态 6 格出装</h3>
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
       <div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <h3 style="font-size:14.5px;font-weight:650">${esc(cleanPlanTitle(plan.title))}</h3>
+          <strong>${esc(cleanPlanTitle(plan.title))}</strong>
           ${plan.coreWinRate ? `<span class="num-win" style="font-size:12px;font-weight:700">核心胜率 ${pct(plan.coreWinRate)}</span>` : ''}
         </div>
         <p class="muted" style="font-size:12px;margin-top:3px">${esc(plan.summary)}</p>
@@ -301,7 +311,8 @@ function renderDynamicLoadoutSection(loadoutData, { showBoughtStatus = false } =
       }
     </div>
 
-    <div class="build-order-flow">
+    <div class="loadout-body${ownedPanel ? ' has-owned' : ''}">
+    <ol class="build-order-flow">
       ${plan.items
         .map((it) => {
           const isBought = showBoughtStatus && it.bought;
@@ -315,8 +326,8 @@ function renderDynamicLoadoutSection(loadoutData, { showBoughtStatus = false } =
           ]
             .filter(Boolean)
             .join(' ');
-          const stepText = isBought ? '已购' : isNext ? '下一件' : it.orderLabel;
-          return `<div class="${cls}">
+          const stepText = isBought ? '✓ 已购' : isNext ? '下一件' : it.orderLabel;
+          return `<li class="order-slot-wrap"><div class="${cls}">
             <div class="order-step-row">
               <span class="order-step-badge">${esc(stepText)}</span>
               <span class="muted">${esc(it.label)}</span>
@@ -328,15 +339,55 @@ function renderDynamicLoadoutSection(loadoutData, { showBoughtStatus = false } =
                 ? `<span class="order-aug-tag" title="适配海克斯：${esc(it.synergyAugments.map((a) => a.name).join(' + '))}">${esc(it.synergyAugments[0].name)}</span>`
                 : `<small class="muted" style="font-size:10px">${isBought ? '装备栏已有' : `顺位 #${it.slotOrder}`}</small>`
             }
-          </div>`;
+          </div></li>`;
         })
         .join('')}
+    </ol>
+    ${ownedPanel}
     </div>
-  </div>`;
+  </section>`;
+}
+
+function getHeroAugmentRows(hero) {
+  if (!hero) return [];
+  return Object.entries(stats?.hero_augments?.[hero.id] || {})
+    .filter(([, row]) => !row.low_sample && Number.isFinite(row.win_rate))
+    .map(([aid, row]) => {
+      const card = catalogAugment(aid);
+      return { id: aid, name: card?.name || aid, rarity: card?.rarity || '', icon: card?.icon || '', win_rate: row.win_rate, pick: row.pick };
+    })
+    .sort((a, b) => b.win_rate - a.win_rate);
+}
+
+function renderCoreAugments(hero, rows, showAll = false) {
+  if (!hero || !rows.length) return '';
+  return `<section class="card core-augments">
+    <div class="core-augments-head">
+      <h3>Top 8 推荐核心海克斯</h3>
+      ${showAll ? `<button class="btn btn-ghost btn-sm" data-act="champ-subtab" data-id="augments">查看全部 ${rows.length} 项 →</button>` : ''}
+    </div>
+    <ol class="core-augment-grid">
+      ${rows.slice(0, 8).map((row) => {
+        const delta = Number.isFinite(hero.win_rate) ? (row.win_rate - hero.win_rate) * 100 : null;
+        return `<li class="core-augment aug-hex-${rarityCls[row.rarity] || 'silver'}">
+          ${augEmblem(row)}
+          <div class="core-augment-label"><strong title="${esc(row.name)}">${esc(row.name)}</strong><small>胜率 ${pctShort(row.win_rate)}</small></div>
+          ${delta === null ? '' : `<span class="${delta >= 0 ? 'num-win' : 'num-loss'}" title="相对英雄平均胜率">${delta > 0 ? '+' : ''}${delta.toFixed(1)}%</span>`}
+        </li>`;
+      }).join('')}
+    </ol>
+  </section>`;
 }
 
 // ==================== SIDEBAR LIVE CARD ====================
 function paintSidebar() {
+  titleVersion.textContent = `Desktop v${appVersion}`;
+  const lcuConnected = Boolean(gameState?.connected && gameState.source !== 'simulator');
+  lcuStatus.classList.toggle('is-connected', lcuConnected);
+  const lcuText = lcuConnected ? 'LCU 已连接' : 'LCU 未连接';
+  if (lcuStatus.lastElementChild.textContent !== lcuText) {
+    lcuStatus.lastElementChild.textContent = lcuText;
+  }
   const verText = `国服 ${patchLabel(status?.patch || catalog?.patch)}`;
   sbPatch.textContent = updateState?.hasUpdate ? `有新版 v${updateState.latestVersion}` : verText;
   sbPatch.style.color = updateState?.hasUpdate ? 'var(--gold-bright)' : '';
@@ -448,31 +499,15 @@ function renderLiveView() {
         ? dynamicLoadouts
         : buildPreviewLoadoutsForHero(viewingId);
 
-    const topAugRows = viewingHero
-      ? Object.entries(stats?.hero_augments?.[viewingHero.id] || {})
-          .map(([aid, row]) => {
-            const card = catalogAugment(aid);
-            return {
-              id: aid,
-              name: card?.name || aid,
-              rarity: card?.rarity || '',
-              icon: card?.icon || '',
-              win_rate: row.low_sample ? null : row.win_rate,
-              pick: row.pick,
-              low_sample: row.low_sample,
-            };
-          })
-          .filter((r) => !r.low_sample && Number.isFinite(r.win_rate))
-          .sort((a, b) => b.win_rate - a.win_rate)
-      : [];
+    const topAugRows = getHeroAugmentRows(viewingHero);
 
     return `<div class="scroll-view">
       ${tourBar}
-      <div class="card card-gold">
+      <section class="card pool-section">
         <div class="match-header">
           <div>
-            <h1 class="onboarding-title">选人备选池与实时出装</h1>
-            <p class="onboarding-sub">当前选中英雄固定排第 1 位，其余备选池按 S→C 等级与胜率排序；游戏内切换英雄将自动刷新下方出装</p>
+            <h1 class="live-section-title">当前选人与备选池</h1>
+            <p class="onboarding-sub">备选按 S → C 梯队排列</p>
           </div>
           <div class="cta-row">
             ${isPreviewingOther ? '<button class="btn btn-cyan btn-sm" data-act="champ-reset-preview">返回当前选中</button>' : ''}
@@ -482,6 +517,7 @@ function renderLiveView() {
         </div>
 
         <div class="champ-pool-strip">
+          ${!poolHeroes.length ? '<p class="muted">等待选人数据同步</p>' : ''}
           ${poolHeroes
             .map((h) => {
               const isCurrent = h.id === curHeroId;
@@ -492,7 +528,7 @@ function renderLiveView() {
                 .map(([aid, r]) => ({ wr: r.win_rate, c: catalogAugment(aid) }))
                 .filter((x) => x.c)
                 .sort((a, b) => b.wr - a.wr)[0];
-              return `<button type="button" class="pool-chip${isCurrent ? ' is-current' : ''}${isViewing ? ' is-viewing' : ''}" data-act="champ-preview" data-id="${h.id}">
+              return `<button type="button" class="pool-chip${isCurrent ? ' is-current' : ''}${isViewing ? ' is-viewing' : ''}" data-act="champ-preview" data-id="${h.id}" aria-pressed="${isViewing}">
                 <div class="pool-chip-top">
                   ${
                     isCurrent
@@ -507,12 +543,12 @@ function renderLiveView() {
                   <img src="${esc(h.icon)}" alt="">
                   <div style="min-width:0">
                     <strong style="font-size:13.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(h.name)}</strong>
-                    <span class="num-win" style="font-size:11.5px;font-weight:650">胜率 ${pct(h.win_rate)}</span>
+                    <span class="pool-win">胜率 ${pct(h.win_rate)}</span>
                   </div>
                 </div>
                 ${
                   top1
-                    ? `<div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-soft);padding:3px 6px;border-radius:5px;background:rgba(0,0,0,0.24)">
+                    ? `<div class="pool-augment">
                         <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(top1.c.name)}</span>
                         <strong class="num-win" style="margin-left:6px">${pctShort(top1.wr)}</strong>
                       </div>`
@@ -522,11 +558,11 @@ function renderLiveView() {
             })
             .join('')}
         </div>
-      </div>
+      </section>
 
       ${
         viewingHero
-          ? `<div class="card">
+          ? `<div class="live-loadouts">
               <div class="match-header">
                 <div class="match-hero-id">
                   <img src="${esc(viewingHero.icon)}" alt="">
@@ -549,28 +585,8 @@ function renderLiveView() {
 
               ${
                 ui.champSubTab === 'gear'
-                  ? `${renderDynamicLoadoutSection(loadoutData, { showBoughtStatus: false })}
-                     <div style="display:flex;flex-direction:column;gap:8px">
-                       <div style="display:flex;justify-content:space-between;align-items:center">
-                         <strong style="font-size:13px;color:var(--text-soft)">${esc(viewingHero.name)} 核心海克斯 Top 8</strong>
-                         <button class="btn btn-ghost btn-sm" data-act="champ-subtab" data-id="augments">查看全部 ${topAugRows.length} 项 →</button>
-                       </div>
-                       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:8px">
-                         ${topAugRows
-                           .slice(0, 8)
-                           .map((r) => {
-                             const d = (r.win_rate - viewingHero.win_rate) * 100;
-                             return `<div style="display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:8px;background:var(--surface-inset);border:1px solid var(--line)">
-                               ${augImg(r.icon, r.rarity, 'width="28" height="28" style="border-radius:6px;border:1px solid var(--line)"')}
-                               <div style="min-width:0;flex:1">
-                                 <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.name)}</div>
-                                 <div style="display:flex;align-items:center;gap:5px;margin-top:2px">${rarityTag(r.rarity)}<span class="num-win" style="font-size:11px;font-weight:650">${pctShort(r.win_rate)}</span><span class="${d >= 0 ? 'num-win' : 'num-loss'}" style="font-size:10.5px">(${d >= 0 ? '+' : ''}${d.toFixed(1)}%)</span></div>
-                               </div>
-                             </div>`;
-                           })
-                           .join('')}
-                       </div>
-                     </div>`
+                  ? `${renderDynamicLoadoutSection(loadoutData)}
+                     ${renderCoreAugments(viewingHero, topAugRows, true)}`
                   : `<table class="aug-table">
                       <thead>
                         <tr><th>海克斯</th><th>组合胜率</th><th>相对胜差</th><th>持有率</th></tr>
@@ -645,7 +661,7 @@ function renderLiveView() {
               const deltaStr = Number.isFinite(o.delta)
                 ? `${o.delta > 0 ? '+' : ''}${o.delta.toFixed(2)}%`
                 : '—';
-              return `<article class="offer-card${isBest ? ' is-best' : ''}">
+              return `<article class="offer-card${isBest ? ' is-best' : o.verdict === 'second' ? ' is-second' : ''}">
                 <div style="display:flex;justify-content:space-between;align-items:center">
                   ${
                     isBest
@@ -657,7 +673,7 @@ function renderLiveView() {
                   ${rarityTag(o.rarity)}
                 </div>
                 <div class="offer-head">
-                  ${augImg(o.icon, o.rarity)}
+                  ${augEmblem(o)}
                   <div>
                     <strong style="font-size:14.5px">${esc(o.name)}</strong>
                     <div class="muted" style="font-size:11px">选完自动锁定 · 或按 Alt+${idx + 1}</div>
@@ -691,33 +707,11 @@ function renderLiveView() {
           </div>
         </div>`;
 
-    return `<div class="scroll-view">
-      ${tourBar}
-      <div class="card card-gold">
-        <div class="match-header">
-          <div class="match-hero-id">
-            ${activeHero ? `<img src="${esc(activeHero.icon)}" alt="">` : ''}
-            <div>
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                <h2 style="font-size:18px;font-weight:700">${activeHero ? esc(activeHero.name) : '全英雄通用识别模式'}</h2>
-                ${activeHero ? tierTag(activeHero.tier) : ''}
-                ${activeHero ? `<span class="num-win" style="font-weight:650">胜率 ${pct(activeHero.win_rate)}</span>` : ''}
-                ${gameState?.items?.length ? `<span class="rarity-pill rarity-silver">已购 ${gameState.items.length} 件</span>` : ''}
-              </div>
-              <p id="ocr-status-line" class="muted" style="font-size:12px;margin-top:3px">
-                ${esc(formatOcrStatusText(lastOcr))}
-              </p>
-            </div>
-          </div>
-          <div class="cta-row">
-            <button class="btn btn-gold btn-sm" data-act="scan-now">${ico('scan', 13)} 识别 (F8)</button>
-            <button class="btn btn-ghost btn-sm" data-act="toggle-overlay">${ico('overlay', 13)} 悬浮窗 (Alt+X)</button>
-            <button class="btn btn-ghost btn-sm" data-act="clear-live-hero">返回首页</button>
-          </div>
-        </div>
-
+    const correctable = ownedCards.find((card) => card.id === ui.editingOwnedId)
+      || [...ownedCards].reverse().find((card) => roundHistory[card.id]?.offerIds?.length > 1);
+    const ownedPanel = `<aside class="loadout-owned" aria-label="已选海克斯与纠偏">
         <div class="owned-strip">
-          <span style="font-size:12px;font-weight:600;color:var(--text-soft)">本局已选海克斯 (${ownedCards.length}/4)</span>
+          <h4>已选海克斯 (${ownedCards.length}/4)</h4>
           ${
             ownedCards.length
               ? ownedCards
@@ -725,17 +719,18 @@ function renderLiveView() {
                     const rh = roundHistory[c.id];
                     const canFix = Boolean(rh?.offerIds?.length > 1);
                     return `<span class="owned-chip${canFix ? ' is-clickable' : ''}" ${canFix ? `data-act="toggle-fix-owned" data-id="${c.id}" title="点击可一键纠偏切换同轮海克斯"` : ''}>
-                      ${augImg(c.icon, c.rarity, 'style="border:1px solid var(--line)"')}
-                      <span>${esc(c.name)}</span>
+                      ${augEmblem(c)}
+                      <span>${esc(c.name)} ${rarityTag(c.rarity)}</span>
                       ${rh?.autoLocked ? '<span class="owned-auto-tag">自动</span>' : ''}
                       <button type="button" data-act="remove-owned" data-id="${c.id}" title="移除">×</button>
                     </span>`;
                   })
                   .join('')
-              : '<span class="muted" style="font-size:12px">选好海克斯后自动同步至此，并实时重排下方最优出装</span>'
+              : '<span class="muted" style="font-size:12px">选择后自动同步并重排出装</span>'
           }
-          <div style="margin-left:auto;display:flex;gap:6px">
+          <div class="owned-actions">
             ${ownedCards.length < 4 ? `<button class="btn btn-ghost btn-sm" data-act="toggle-add-aug">${ui.showAddAug ? '收起' : `${ico('plus', 12)} 手动添加`}</button>` : ''}
+            ${correctable ? `<button class="btn btn-ghost btn-sm" data-act="toggle-fix-owned" data-id="${correctable.id}" aria-expanded="${Boolean(ui.editingOwnedId)}">快速纠偏</button>` : ''}
             ${ownedCards.length ? '<button class="btn btn-ghost btn-sm" data-act="reset-owned">重置</button>' : ''}
           </div>
         </div>
@@ -770,13 +765,41 @@ function renderLiveView() {
               </div>`
             : ''
         }
+        </aside>`;
+
+    return `<div class="scroll-view">
+      ${tourBar}
+      <div class="card card-gold">
+        <div class="match-header">
+          <div class="match-hero-id">
+            ${activeHero ? `<img src="${esc(activeHero.icon)}" alt="">` : ''}
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <h2 style="font-size:18px;font-weight:700">${activeHero ? esc(activeHero.name) : '全英雄通用识别模式'}</h2>
+                ${activeHero ? tierTag(activeHero.tier) : ''}
+                ${activeHero ? `<span class="num-win" style="font-weight:650">胜率 ${pct(activeHero.win_rate)}</span>` : ''}
+                ${gameState?.items?.length ? `<span class="rarity-pill rarity-silver">已购 ${gameState.items.length} 件</span>` : ''}
+              </div>
+              <p id="ocr-status-line" class="muted" style="font-size:12px;margin-top:3px">
+                ${esc(formatOcrStatusText(lastOcr))}
+              </p>
+            </div>
+          </div>
+          <div class="cta-row">
+            <button class="btn btn-gold btn-sm" data-act="scan-now">${ico('scan', 13)} 识别 (F8)</button>
+            <button class="btn btn-ghost btn-sm" data-act="toggle-overlay">${ico('overlay', 13)} 悬浮窗 (Alt+X)</button>
+            <button class="btn btn-ghost btn-sm" data-act="clear-live-hero">返回首页</button>
+          </div>
+        </div>
 
         ${offersHtml}
       </div>
 
       ${renderDynamicLoadoutSection(activeLoadout, {
         showBoughtStatus: gameState?.phase === 'InProgress',
+        ownedPanel,
       })}
+      ${renderCoreAugments(activeHero, getHeroAugmentRows(activeHero))}
     </div>`;
   }
 
@@ -983,58 +1006,53 @@ function renderMatchHistoryView() {
   const summary = data?.summary;
   const buddySet = new Map((summary?.buddies || []).map((b) => [b.puuid, b]));
 
-  const renderTeamBlock = (title, isBlue, players, premadeInfo) => `
-    <div class="mh-team-block">
-      <div class="mh-team-head ${isBlue ? 'is-blue' : 'is-red'}">
-        <span>${title}（${players[0]?.win ? '胜利' : '失败'}）</span>
-        <span>KDA / 伤害 · 海克斯选取 · 出装</span>
-      </div>
-      ${players
-        .map((p) => {
-          const grp = premadeInfo?.memberToGroup?.[p.puuid];
-          return `<div class="mh-player-row${p.isTarget ? ' is-target' : ''}">
-            <div style="display:flex;align-items:center;gap:8px;min-width:0">
-              ${p.heroIcon ? `<img src="${esc(p.heroIcon)}" width="30" height="30" style="border-radius:7px;border:1px solid var(--line);flex:none">` : ''}
-              <div style="min-width:0;display:flex;flex-direction:column;gap:2px">
-                <button type="button" class="mh-player-link" data-act="mh-inspect-player" data-id="${esc(p.puuid)}" data-name="${esc(p.displayName)}" title="点击查询 ${esc(p.displayName)} 战绩">${esc(p.displayName)}</button>
-                <div style="display:flex;align-items:center;gap:5px">
-                  <span class="muted" style="font-size:11px">${esc(p.heroName)}</span>
-                  ${grp ? `<span class="premade-pill pm-${grp.colorIndex}" title="近期共同同队 ${grp.coGames} 场：${esc(grp.memberNames.join('、'))}">${esc(grp.label)}</span>` : ''}
-                </div>
+  const renderTeamBlock = (title, isBlue, players, premadeInfo, maxDamage) => `
+    <section class="mh-team-block ${isBlue ? 'is-blue' : 'is-red'}">
+      <h3 class="mh-team-head">${title} · ${players[0]?.win ? '胜利' : '失败'}</h3>
+      <table class="mh-team-table" aria-label="${title}对局详情">
+        <thead><tr><th scope="col">英雄 / 召唤师</th><th scope="col">开黑车队</th><th scope="col">海克斯强化</th><th scope="col">KDA</th><th scope="col">6 格出装</th><th scope="col">英雄伤害</th></tr></thead>
+        <tbody>${players.map((player) => {
+          const group = premadeInfo?.memberToGroup?.[player.puuid];
+          const damage = Math.max(0, Number(player.damage) || 0);
+          return `<tr class="mh-player-row${player.isTarget ? ' is-target' : ''}">
+            <td><div class="mh-player-id">
+              ${player.heroIcon ? `<img src="${esc(player.heroIcon)}" width="28" height="28" alt="">` : ''}
+              <div>
+                <button type="button" class="mh-player-link" data-act="mh-inspect-player" data-id="${esc(player.puuid)}" data-name="${esc(player.displayName)}" title="查询 ${esc(player.displayName)} 战绩">${esc(player.displayName)}</button>
+                <small>${esc(player.heroName)}</small>
               </div>
-            </div>
-            <div style="font-variant-numeric:tabular-nums">
-              <strong>${p.kills} / <span class="num-loss">${p.deaths}</span> / ${p.assists}</strong>
-              <div class="muted" style="font-size:10.5px">KDA ${p.kda}</div>
-            </div>
-            <div style="font-variant-numeric:tabular-nums">
-              <span>${(p.damage / 1000).toFixed(1)}k</span>
-              <div class="muted" style="font-size:10.5px">伤害</div>
-            </div>
-            <div class="mh-aug-strip">
-              ${
-                p.augments?.length
-                  ? p.augments
-                      .map(
-                        (a) => `<span class="mh-aug-chip" title="${esc(a.name)} (${esc(a.rarity)})">
-                          ${augImg(a.icon, a.rarity, 'style="border:1px solid var(--line)"')}
-                          <span>${esc(a.name)}</span>
-                        </span>`,
-                      )
-                      .join('')
-                  : '<span class="muted" style="font-size:11px">无海克斯记录</span>'
-              }
-            </div>
-            <div class="mh-items-mini">
-              ${(p.items || [])
-                .slice(0, 6)
-                .map((it) => (it.icon ? `<img src="${esc(it.icon)}" title="${esc(it.name)}" alt="">` : ''))
-                .join('')}
-            </div>
-          </div>`;
-        })
-        .join('')}
-    </div>`;
+            </div></td>
+            <td>${group
+              ? `<span class="premade-pill pm-${group.colorIndex}" title="近期共同同队 ${group.coGames} 场：${esc(group.memberNames.join('、'))}">${esc(group.label)}</span>`
+              : premadeInfo && !premadeInfo.hiddenCount
+                ? '<span class="premade-pill pm-solo" title="近期记录未识别到固定车队">独狼</span>'
+                : '<span class="muted">—</span>'}</td>
+            <td><div class="mh-team-augments">
+              ${Array.from({ length: 4 }, (_, slot) => {
+                const augment = player.augments?.[slot];
+                if (!augment) return '<span class="mh-empty-augment" aria-hidden="true"></span>';
+                const name = esc(augment.name);
+                const rarity = esc(augment.rarity);
+                return `<span class="mh-team-emblem" role="img" tabindex="0" aria-label="${name}${rarity ? ` · ${rarity}` : ''}">
+                  ${augEmblem(augment)}
+                  <span class="mh-augment-tooltip" aria-hidden="true">${name}${rarity ? `<span>${rarity}</span>` : ''}</span>
+                </span>`;
+              }).join('')}
+            </div></td>
+            <td><strong>${player.kills} / <span class="num-loss">${player.deaths}</span> / ${player.assists}</strong><small>${player.kda} KDA</small></td>
+            <td><div class="mh-items-mini">
+              ${Array.from({ length: 6 }, (_, slot) => {
+                const item = player.items?.[slot];
+                return item?.icon
+                  ? `<img src="${esc(item.icon)}" title="${esc(item.name)}" alt="${esc(item.name)}">`
+                  : '<span class="mh-empty-item" aria-hidden="true"></span>';
+              }).join('')}
+            </div></td>
+            <td><span>${(damage / 1000).toFixed(1)}k</span><span class="mh-damage-track" aria-hidden="true"><i style="width:${(100 * damage / maxDamage).toFixed(1)}%"></i></span></td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table>
+    </section>`;
 
   let bodyHtml = '';
   if (ui.historyLoading) {
@@ -1065,83 +1083,54 @@ function renderMatchHistoryView() {
           : ''
       }
 
-      <div class="review-grid">
-        <div class="review-box" style="border-color:var(--line-gold)">
-          <h4><span>战绩总览</span><span class="muted">近 ${summary.totalGames} 场</span></h4>
-          <div>
-            <strong style="font-size:15.5px;color:var(--text)">${esc(data.summoner.displayName)}</strong>
-            ${data.summoner.summonerLevel ? `<div class="muted" style="font-size:11.5px;margin-top:2px">Lv.${data.summoner.summonerLevel}</div>` : ''}
+      <section class="review-board">
+        <h2>海斗复盘看板</h2>
+        <div class="review-grid">
+          <div class="review-box">
+            <h4>近 ${summary.totalGames} 场 <span class="muted">${summary.wins} 胜 ${summary.losses} 负</span></h4>
+            <div class="review-overview">
+              <div class="review-ring${summary.winRate < 0.5 ? ' is-loss' : ''}" style="--ring-value:${Math.max(0, Math.min(1, summary.winRate || 0)) * 100}%" aria-label="近期胜率 ${pctShort(summary.winRate)}">
+                <strong>${pctShort(summary.winRate)}</strong>
+              </div>
+              <div>
+                <strong>${esc(data.summoner.displayName)}</strong>
+                <div class="review-kda">KDA ${summary.avgKda}</div>
+                <small class="muted">${summary.avgKills} / ${summary.avgDeaths} / ${summary.avgAssists}</small>
+              </div>
+            </div>
           </div>
-          <div class="metrics-3" style="grid-template-columns:repeat(2,1fr)">
-            <div><small>近期胜率</small><strong class="${summary.winRate >= 0.5 ? 'num-win' : 'num-loss'}">${pctShort(summary.winRate)}</strong></div>
-            <div><small>战绩</small><strong>${summary.wins}胜 ${summary.losses}负</strong></div>
+
+          <div class="review-box review-favorites">
+            <div>
+              <h4>本命英雄</h4>
+              ${summary.topHeroes.length ? `<div class="review-entities">${summary.topHeroes.slice(0, 3).map((h) => `
+                <div class="review-entity" title="${esc(h.name)} · ${h.games} 场 · KDA ${h.kda}">
+                  ${h.icon ? `<img class="review-hero" src="${esc(h.icon)}" width="36" height="36" alt="">` : ''}
+                  <strong>${esc(h.name)}</strong><small>${pctShort(h.winRate)}</small>
+                </div>`).join('')}</div>` : '<small class="muted">暂无足够对局</small>'}
+            </div>
+            <div>
+              <h4>本命海克斯</h4>
+              ${summary.topAugments.length ? `<div class="review-entities">${summary.topAugments.slice(0, 3).map((a) => `
+                <div class="review-entity" title="${esc(a.name)} · 选过 ${a.games} 次">
+                  ${augEmblem(a)}<strong>${esc(a.name)}</strong><small>${pctShort(a.winRate)}</small>
+                </div>`).join('')}</div>` : '<small class="muted">暂无海克斯对局</small>'}
+            </div>
           </div>
-          <div class="muted" style="font-size:11.5px">场均 ${summary.avgKills} / ${summary.avgDeaths} / ${summary.avgAssists} · KDA <strong style="color:var(--text)">${summary.avgKda}</strong></div>
-        </div>
 
-        <div class="review-box">
-          <h4><span>本命英雄</span><span class="muted">近期常用</span></h4>
-          ${
-            summary.topHeroes.length
-              ? summary.topHeroes
-                  .slice(0, 3)
-                  .map(
-                    (h) => `<div class="buddy-row">
-                      <div style="display:flex;align-items:center;gap:7px">
-                        ${h.icon ? `<img src="${esc(h.icon)}" width="24" height="24" style="border-radius:6px">` : ''}
-                        <div><strong>${esc(h.name)}</strong><div class="muted" style="font-size:10.5px">${h.games}场 · KDA ${h.kda}</div></div>
-                      </div>
-                      <strong class="${h.winRate >= 0.5 ? 'num-win' : 'num-loss'}">${pctShort(h.winRate)}</strong>
-                    </div>`,
-                  )
-                  .join('')
-              : '<span class="muted" style="font-size:12px">暂无足够对局</span>'
-          }
+          <div class="review-box">
+            <h4>搭子红黑榜 <span class="muted">同队 ≥2 场</span></h4>
+            ${summary.buddies.length ? summary.buddies.slice(0, 3).map((b) => `
+              <div class="buddy-row">
+                <div>
+                  <button type="button" class="mh-player-link" data-act="mh-inspect-player" data-id="${esc(b.puuid)}" data-name="${esc(b.displayName)}">${esc(b.displayName)}</button>
+                  <small>${b.games} 场 · ${pctShort(b.winRate)}</small>
+                </div>
+                <span class="buddy-tag is-${b.badgeType}">${esc(b.tag)}</span>
+              </div>`).join('') : '<small class="muted">暂无同队记录</small>'}
+          </div>
         </div>
-
-        <div class="review-box">
-          <h4><span>本命海克斯</span><span class="muted">高频选取</span></h4>
-          ${
-            summary.topAugments.length
-              ? summary.topAugments
-                  .slice(0, 3)
-                  .map(
-                    (a) => `<div class="buddy-row">
-                      <div style="display:flex;align-items:center;gap:7px;min-width:0">
-                        ${augImg(a.icon, a.rarity, 'width="24" height="24" style="border-radius:50%;border:1px solid var(--line)"')}
-                        <div style="min-width:0">
-                          <strong style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.name)}</strong>
-                          <div class="muted" style="font-size:10.5px">选过 ${a.games} 次</div>
-                        </div>
-                      </div>
-                      <strong class="${a.winRate >= 0.5 ? 'num-win' : 'num-loss'}">${pctShort(a.winRate)}</strong>
-                    </div>`,
-                  )
-                  .join('')
-              : '<span class="muted" style="font-size:12px">近期暂无海克斯对局</span>'
-          }
-        </div>
-
-        <div class="review-box">
-          <h4><span>搭子红黑榜</span><span class="muted">同队 ≥2 场</span></h4>
-          ${
-            summary.buddies.length
-              ? summary.buddies
-                  .slice(0, 3)
-                  .map(
-                    (b) => `<div class="buddy-row">
-                      <div style="min-width:0">
-                        <button type="button" class="mh-player-link" style="font-size:12px;max-width:128px" data-act="mh-inspect-player" data-id="${esc(b.puuid)}" data-name="${esc(b.displayName)}">${esc(b.displayName)}</button>
-                        <div class="muted" style="font-size:10.5px">同队 ${b.games} 场 · 胜率 <strong class="${b.winRate >= 0.5 ? 'num-win' : 'num-loss'}">${pctShort(b.winRate)}</strong></div>
-                      </div>
-                      <span class="buddy-tag is-${b.badgeType}">${esc(b.tag)}</span>
-                    </div>`,
-                  )
-                  .join('')
-              : '<span class="muted" style="font-size:12px">近 20 场多为单排</span>'
-          }
-        </div>
-      </div>
+      </section>
 
       <div class="mh-list">
         ${
@@ -1158,6 +1147,7 @@ function renderMatchHistoryView() {
                   );
                   const blueTeam = (m.participants || []).filter((p) => p.teamId === 100);
                   const redTeam = (m.participants || []).filter((p) => p.teamId === 200);
+                  const maxDamage = Math.max(1, ...(m.participants || []).map((p) => Number(p.damage) || 0));
 
                   return `<article class="mh-card ${me.win ? 'is-win' : 'is-loss'}">
                     <div class="mh-card-head" data-act="mh-toggle-game" data-id="${esc(m.gameId)}">
@@ -1207,7 +1197,7 @@ function renderMatchHistoryView() {
                         }
                       </div>
 
-                      <span class="btn btn-ghost btn-sm">${expanded ? `收起 ${ico('chevronUp', 12)}` : `详情与开黑 ${ico('chevronDown', 12)}`}</span>
+                      <button type="button" class="btn btn-ghost btn-sm" aria-expanded="${expanded}">${expanded ? `收起 ${ico('chevronUp', 12)}` : `详情与开黑 ${ico('chevronDown', 12)}`}</button>
                     </div>
 
                     ${
@@ -1236,8 +1226,8 @@ function renderMatchHistoryView() {
                               }
                             </div>
 
-                            ${blueTeam.length ? renderTeamBlock('蓝色方', true, blueTeam, pmData) : ''}
-                            ${redTeam.length ? renderTeamBlock('红色方', false, redTeam, pmData) : ''}
+                            ${blueTeam.length ? renderTeamBlock('蓝方', true, blueTeam, pmData, maxDamage) : ''}
+                            ${redTeam.length ? renderTeamBlock('红方', false, redTeam, pmData, maxDamage) : ''}
                           </div>`
                         : ''
                     }
@@ -1250,7 +1240,8 @@ function renderMatchHistoryView() {
   }
 
   return `<div class="scroll-view">
-    <div class="card" style="padding:12px 15px;gap:10px">
+    <header class="history-header">
+      <h1>战绩复盘与开黑识别</h1>
       <div class="mh-toolbar">
         <input class="input" style="max-width:290px" data-input="historyQuery" value="${esc(ui.historyQuery)}" placeholder="搜召唤师名或 Riot ID（如 名字#编号）…">
         <button class="btn btn-gold" data-act="mh-search">${ico('search', 13)} 查询</button>
@@ -1261,7 +1252,7 @@ function renderMatchHistoryView() {
           <button class="btn btn-ghost btn-sm" data-act="mh-load-demo">示例数据</button>
         </div>
       </div>
-    </div>
+    </header>
     ${bodyHtml}
   </div>`;
 }

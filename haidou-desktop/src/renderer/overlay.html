@@ -6,23 +6,30 @@
     <title>海斗图谱 · 游戏悬浮推荐</title>
     <style>
       :root {
-        --bg: rgba(18, 23, 34, 0.94);
-        --bg-best: rgba(26, 27, 36, 0.96);
-        --bg-inset: rgba(255, 255, 255, 0.055);
-        --line: rgba(255, 255, 255, 0.16);
-        --line-strong: rgba(255, 255, 255, 0.26);
-        --gold: #d4b06a;
-        --gold-bright: #f5df9f;
-        --cyan: #2dd4bf;
-        --cyan-bright: #67f3de;
-        --text: #f7f9fc;
-        --text-soft: #cbd5e4;
-        --muted: #98a6bc;
-        --win: #34d399;
-        --loss: #fb7185;
-        --warn: #f5b961;
+        --bg-abyss: #090C12;
+        --bg-panel: #111620;
+        --bg-elevated: #171E2C;
+        --bg: rgba(9, 12, 18, 0.90);
+        --bg-inset: rgba(17, 22, 32, 0.78);
+        --gold-line: rgba(200, 170, 110, 0.22);
+        --line: var(--gold-line);
+        --line-strong: rgba(200, 170, 110, 0.46);
+        --gold: #C8AA6E;
+        --gold-bright: #F0E6D2;
+        --cyan: #0AC8B9;
+        --cyan-bright: #49E4D7;
+        --text: #EEF2F7;
+        --text-soft: #C4CCD9;
+        --muted: #8E99AD;
+        --win: #0AC8B9;
+        --loss: #F47E8A;
+        --warn: #E8B675;
+        --radius: 2px;
+        --cut-corners: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+        --cut-hex: polygon(50% 0, 96% 24%, 96% 76%, 50% 100%, 4% 76%, 4% 24%);
         --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
         font-family: Inter, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        font-variant-numeric: tabular-nums;
       }
       * {
         box-sizing: border-box;
@@ -40,12 +47,12 @@
       }
 
       @keyframes tagReveal {
-        from { opacity: 0; transform: translateY(5px) scale(0.985); }
+        from { opacity: 0; transform: translateY(4px) scale(0.99); }
         to { opacity: 1; transform: translateY(0) scale(1); }
       }
 
       @keyframes pillReveal {
-        from { opacity: 0; transform: translate(-50%, 5px); }
+        from { opacity: 0; transform: translate(-50%, 4px); }
         to { opacity: 1; transform: translate(-50%, 0); }
       }
 
@@ -54,36 +61,32 @@
         display: inline-flex;
         align-items: center;
         padding: 1px 6px;
-        border-radius: 4px;
-        font-size: 10.5px;
-        font-weight: 650;
+        border-radius: 2px;
+        font-size: 10px;
+        font-weight: 700;
         white-space: nowrap;
       }
-      .rarity-prismatic { color: #ebd6ff; background: rgba(168, 85, 247, 0.24); border: 1px solid rgba(196, 132, 245, 0.55); }
-      .rarity-gold { color: var(--gold-bright); background: rgba(212, 176, 106, 0.22); border: 1px solid rgba(240, 216, 158, 0.52); }
-      .rarity-silver { color: #d8e4f2; background: rgba(148, 163, 184, 0.2); border: 1px solid rgba(176, 198, 224, 0.42); }
+      .rarity-prismatic { color: #EBD6FF; background: rgba(168, 85, 247, 0.24); border: 1px solid rgba(196, 132, 245, 0.56); }
+      .rarity-gold { color: var(--gold-bright); background: rgba(200, 170, 110, 0.22); border: 1px solid rgba(200, 170, 110, 0.56); }
+      .rarity-silver { color: #D8E4F2; background: rgba(148, 163, 184, 0.2); border: 1px solid rgba(176, 198, 224, 0.45); }
 
+      .ob-id::before {
+        content: '';
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 30px;
+        background: var(--augment-frame, url('../../web/assets/hextech/aug-hex-silver.svg')) center / contain no-repeat;
+      }
+      .offer-badge:has(.rarity-prismatic, .r-prismatic) { --augment-frame: url('../../web/assets/hextech/aug-hex-prismatic.svg'); }
+      .offer-badge:has(.rarity-gold, .r-gold) { --augment-frame: url('../../web/assets/hextech/aug-hex-gold.svg'); }
       .aug-ico {
-        width: 28px;
-        height: 28px;
-        border-radius: 7px;
-        padding: 2px;
+        position: absolute;
+        left: 5px;
+        top: 5px;
+        width: 20px;
+        height: 20px;
+        clip-path: var(--cut-hex);
         object-fit: contain;
-        flex: none;
-        border: 1px solid var(--line);
-        background: rgba(255, 255, 255, 0.06);
-      }
-      .aug-ico.r-prismatic {
-        background: linear-gradient(135deg, rgba(168, 85, 247, 0.42), rgba(56, 189, 248, 0.28) 55%, rgba(244, 114, 182, 0.34));
-        border-color: rgba(196, 132, 245, 0.78);
-      }
-      .aug-ico.r-gold {
-        background: linear-gradient(135deg, rgba(214, 168, 72, 0.42), rgba(154, 108, 30, 0.26));
-        border-color: rgba(240, 206, 118, 0.75);
-      }
-      .aug-ico.r-silver {
-        background: linear-gradient(135deg, rgba(148, 178, 210, 0.34), rgba(84, 110, 138, 0.22));
-        border-color: rgba(178, 204, 232, 0.6);
       }
 
       /* Prominent reroll warning pill above augment cards */
@@ -94,55 +97,52 @@
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        padding: 7px 16px;
-        border-radius: 999px;
-        background: rgba(38, 25, 12, 0.96);
-        border: 1.5px solid rgba(245, 185, 97, 0.8);
-        color: #ffe0a3;
-        font-size: 12.5px;
-        font-weight: 700;
-        box-shadow: 0 0 22px rgba(245, 185, 97, 0.28), 0 10px 26px rgba(0, 0, 0, 0.65);
+        padding: 6px 16px;
+        border-radius: 2px;
+        background: rgba(24, 18, 10, 0.94);
+        border: 1px solid rgba(232, 182, 117, 0.78);
+        border-top: 2px solid #F6D8A8;
+        color: #FFE0A3;
+        font-size: 12px;
+        font-weight: 720;
+        box-shadow: 0 0 22px rgba(232, 182, 117, 0.24), 0 10px 26px rgba(0, 0, 0, 0.72);
         white-space: nowrap;
-        animation: pillReveal 0.22s var(--ease-out) both;
+        animation: pillReveal 0.2s var(--ease-out) both;
       }
 
       /* ==================== IN-GAME AUGMENT OFFER BADGE ==================== */
       .offer-badge {
         position: fixed;
         width: 236px;
-        padding: 9px 11px 10px;
-        border-radius: 11px;
+        padding: 6px 9px 7px;
+        border-radius: var(--radius);
+        clip-path: var(--cut-corners);
         background: var(--bg);
-        border: 1px solid var(--line-strong);
-        border-top: 2.5px solid rgba(148, 163, 184, 0.5);
-        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.68);
+        border: 1px solid var(--line);
+        border-top: 2px solid rgba(200, 170, 110, 0.48);
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.72);
         backdrop-filter: blur(12px);
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: 4px;
         font-variant-numeric: tabular-nums;
-        animation: tagReveal 0.2s var(--ease-out) both;
+        animation: tagReveal 0.18s var(--ease-out) both;
       }
       .offer-badge.is-compact {
         width: 202px;
-        padding: 8px 9px 9px;
-        gap: 5px;
+        padding-inline: 7px;
       }
       .offer-badge.is-best {
-        background: linear-gradient(180deg, rgba(44, 37, 24, 0.96) 0%, var(--bg-best) 70%);
-        border-color: rgba(240, 216, 158, 0.72);
-        border-top: 3px solid var(--gold-bright);
-        box-shadow:
-          0 0 0 1px rgba(245, 223, 159, 0.34),
-          0 0 26px rgba(212, 176, 106, 0.32),
-          0 14px 32px rgba(0, 0, 0, 0.76);
+        border-color: var(--gold);
+        border-top: 2px solid var(--gold-bright);
+        box-shadow: inset 0 2px 10px rgba(10, 200, 185, 0.23);
       }
       .offer-badge.is-second {
-        border-color: rgba(45, 212, 191, 0.56);
-        border-top: 3px solid var(--cyan-bright);
+        border-color: rgba(10, 200, 185, 0.56);
+        border-top: 2.5px solid var(--cyan-bright);
         box-shadow:
-          0 0 18px rgba(45, 212, 191, 0.18),
-          0 12px 28px rgba(0, 0, 0, 0.7);
+          0 0 18px rgba(10, 200, 185, 0.2),
+          0 12px 28px rgba(0, 0, 0, 0.74);
       }
 
       .ob-top {
@@ -161,45 +161,49 @@
         align-items: center;
         gap: 4px;
         padding: 2px 8px;
-        border-radius: 5px;
-        font-size: 11.5px;
-        font-weight: 750;
+        border-radius: 2px;
+        font-size: 11px;
+        font-weight: 760;
         white-space: nowrap;
       }
       .v-best {
-        background: linear-gradient(180deg, #f3da97, #cfa450);
-        color: #161108;
-        box-shadow: 0 2px 8px rgba(212, 176, 106, 0.36);
+        background: linear-gradient(100deg, #B89452, #E6C98C);
+        color: #151006;
+        box-shadow: 0 2px 8px rgba(200, 170, 110, 0.38);
       }
       .v-second {
-        background: rgba(45, 212, 191, 0.22);
-        border: 1px solid rgba(94, 234, 212, 0.45);
+        background: rgba(10, 200, 185, 0.2);
+        border: 1px solid rgba(73, 228, 215, 0.45);
         color: var(--cyan-bright);
       }
       .v-normal {
-        background: rgba(255, 255, 255, 0.09);
+        background: rgba(200, 170, 110, 0.1);
+        border: 1px solid rgba(200, 170, 110, 0.22);
         color: var(--text-soft);
       }
       .keycap {
-        font-size: 10px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 9.5px;
         font-weight: 650;
         padding: 1px 5px;
-        border-radius: 4px;
-        background: rgba(255, 255, 255, 0.08);
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        color: var(--muted);
+        border-radius: 2px;
+        background: rgba(9, 12, 18, 0.85);
+        border: 1px solid rgba(200, 170, 110, 0.26);
+        color: var(--gold);
       }
 
       .ob-id {
+        position: relative;
         display: flex;
         align-items: center;
-        gap: 8px;
         min-width: 0;
+        min-height: 30px;
+        padding-left: 35px;
       }
       .ob-name {
         font-size: 13.5px;
-        font-weight: 700;
-        color: var(--text);
+        font-weight: 720;
+        color: var(--gold-bright);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -213,62 +217,59 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
-        padding: 5px 8px;
-        border-radius: 7px;
-        background: rgba(0, 0, 0, 0.32);
-        border: 1px solid rgba(255, 255, 255, 0.07);
+        gap: 4px;
+        padding: 2px 0;
       }
       .ob-win-val {
-        font-size: 17px;
-        font-weight: 800;
+        font-size: 19px;
+        font-weight: 820;
         letter-spacing: -0.02em;
         line-height: 1;
       }
       .offer-badge.is-compact .ob-win-val {
-        font-size: 15.5px;
+        font-size: 17px;
       }
       .ob-win-lbl {
-        font-size: 10.5px;
+        font-size: 10px;
         color: var(--muted);
         margin-left: 4px;
-        font-weight: 550;
+        font-weight: 560;
       }
 
       .delta-pill {
-        font-size: 11.5px;
-        font-weight: 750;
+        font-size: 11px;
+        font-weight: 760;
         padding: 2px 7px;
-        border-radius: 5px;
+        border-radius: 2px;
         white-space: nowrap;
       }
       .delta-pos {
-        background: rgba(52, 211, 153, 0.18);
-        color: #5ee9b5;
-        border: 1px solid rgba(52, 211, 153, 0.36);
+        background: rgba(10, 200, 185, 0.18);
+        color: var(--cyan-bright);
+        border: 1px solid rgba(10, 200, 185, 0.42);
       }
       .delta-neg {
-        background: rgba(251, 113, 133, 0.16);
-        color: #fda4af;
-        border: 1px solid rgba(251, 113, 133, 0.32);
+        background: rgba(244, 126, 138, 0.16);
+        color: #FDA4AF;
+        border: 1px solid rgba(244, 126, 138, 0.36);
       }
       .delta-ref {
-        background: rgba(245, 185, 97, 0.16);
-        color: #fcd38d;
-        border: 1px solid rgba(245, 185, 97, 0.34);
+        background: rgba(232, 182, 117, 0.16);
+        color: #F6D8A8;
+        border: 1px solid rgba(232, 182, 117, 0.36);
       }
 
       .num-win { color: var(--win); }
       .num-loss { color: var(--loss); }
 
       .ob-syn {
-        font-size: 11.5px;
-        font-weight: 650;
+        font-size: 11px;
+        font-weight: 660;
         color: var(--cyan-bright);
         padding: 4px 7px;
-        border-radius: 6px;
-        background: rgba(45, 212, 191, 0.13);
-        border: 1px solid rgba(45, 212, 191, 0.32);
+        border-radius: 2px;
+        background: rgba(10, 200, 185, 0.12);
+        border: 1px solid rgba(10, 200, 185, 0.34);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -289,18 +290,18 @@
         transform: translateX(-50%);
         max-width: calc(100vw - 32px);
         padding: 10px 14px 12px;
-        border-radius: 13px;
+        border-radius: 2px;
         background: var(--bg);
-        border: 1px solid rgba(240, 216, 158, 0.44);
-        border-top: 2.5px solid var(--gold-bright);
+        border: 1px solid rgba(200, 170, 110, 0.48);
+        border-top: 2px solid var(--gold-bright);
         box-shadow:
-          0 0 28px rgba(212, 176, 106, 0.18),
-          0 16px 40px rgba(0, 0, 0, 0.72);
+          0 0 28px rgba(200, 170, 110, 0.18),
+          0 16px 40px rgba(0, 0, 0, 0.78);
         backdrop-filter: blur(14px);
         display: flex;
         flex-direction: column;
         gap: 9px;
-        animation: pillReveal 0.22s var(--ease-out) both;
+        animation: pillReveal 0.2s var(--ease-out) both;
       }
       .cs-head {
         display: flex;
@@ -313,27 +314,29 @@
         display: inline-flex;
         align-items: center;
         gap: 7px;
-        font-weight: 700;
+        font-weight: 720;
         color: var(--gold-bright);
+        letter-spacing: 0.02em;
       }
       .cs-dot {
         width: 7px;
         height: 7px;
-        border-radius: 50%;
+        border-radius: 0;
+        transform: rotate(45deg);
         background: var(--gold-bright);
-        box-shadow: 0 0 8px rgba(245, 223, 159, 0.8);
+        box-shadow: 0 0 8px rgba(240, 230, 210, 0.8);
       }
       .cs-swap-hint {
         display: inline-flex;
         align-items: center;
         gap: 6px;
         padding: 2px 9px;
-        border-radius: 999px;
-        background: rgba(52, 211, 153, 0.16);
-        border: 1px solid rgba(52, 211, 153, 0.42);
-        color: #6ee7b7;
+        border-radius: 2px;
+        background: rgba(10, 200, 185, 0.16);
+        border: 1px solid rgba(10, 200, 185, 0.45);
+        color: var(--cyan-bright);
         font-size: 11.5px;
-        font-weight: 650;
+        font-weight: 680;
       }
       .cs-cards {
         display: flex;
@@ -344,7 +347,7 @@
         min-width: 158px;
         max-width: 196px;
         padding: 8px 10px;
-        border-radius: 10px;
+        border-radius: 2px;
         background: var(--bg-inset);
         border: 1px solid var(--line);
         display: flex;
@@ -353,13 +356,13 @@
         font-variant-numeric: tabular-nums;
       }
       .cs-card.is-cur {
-        background: linear-gradient(180deg, rgba(212, 176, 106, 0.2), rgba(212, 176, 106, 0.08));
-        border-color: rgba(245, 223, 159, 0.72);
-        box-shadow: 0 0 14px rgba(212, 176, 106, 0.2);
+        background: linear-gradient(180deg, rgba(200, 170, 110, 0.2), rgba(17, 22, 32, 0.9));
+        border-color: var(--gold-bright);
+        box-shadow: 0 0 14px rgba(200, 170, 110, 0.22);
       }
       .cs-card.is-swap {
-        background: linear-gradient(180deg, rgba(52, 211, 153, 0.15), rgba(52, 211, 153, 0.05));
-        border-color: rgba(52, 211, 153, 0.56);
+        background: linear-gradient(180deg, rgba(10, 200, 185, 0.16), rgba(17, 22, 32, 0.9));
+        border-color: var(--cyan);
       }
       .cs-card-top {
         display: flex;
@@ -368,26 +371,32 @@
         gap: 6px;
       }
       .cs-role-tag {
-        font-size: 10.5px;
-        font-weight: 700;
+        font-size: 10px;
+        font-weight: 740;
         padding: 1px 6px;
-        border-radius: 4px;
+        border-radius: 2px;
       }
-      .cs-tag-cur { background: var(--gold); color: #161108; }
-      .cs-tag-swap { background: rgba(52, 211, 153, 0.22); color: #6ee7b7; }
+      .cs-tag-cur { background: linear-gradient(100deg, #B89452, #E6C98C); color: #151006; }
+      .cs-tag-swap { background: rgba(10, 200, 185, 0.22); color: var(--cyan-bright); border: 1px solid rgba(10, 200, 185, 0.4); }
       .cs-tag-rank { color: var(--muted); padding: 0; font-weight: 600; }
 
       .cs-tier {
+        display: inline-grid;
+        place-items: center;
+        width: 24px;
+        height: 25px;
+        padding-bottom: 2px;
         font-size: 11px;
         font-weight: 800;
-        padding: 1px 6px;
-        border-radius: 4px;
-        background: rgba(255, 255, 255, 0.09);
-        color: var(--text-soft);
+        background-position: center;
+        background-size: contain;
+        background-repeat: no-repeat;
+        color: var(--gold-bright);
       }
-      .cs-tier-s { background: rgba(212, 176, 106, 0.28); color: var(--gold-bright); border: 1px solid rgba(245, 223, 159, 0.45); }
-      .cs-tier-a { background: rgba(45, 212, 191, 0.22); color: var(--cyan-bright); border: 1px solid rgba(94, 234, 212, 0.4); }
-      .cs-tier-b { background: rgba(148, 163, 184, 0.18); color: #d8e2ef; }
+      .cs-tier-s { background-image: url('../../web/assets/hextech/tier-s.svg'); }
+      .cs-tier-a { background-image: url('../../web/assets/hextech/tier-a.svg'); color: var(--cyan-bright); }
+      .cs-tier-b { background-image: url('../../web/assets/hextech/tier-b.svg'); color: var(--text); }
+      .cs-tier-c { background-image: url('../../web/assets/hextech/tier-c.svg'); color: #E8C5A5; }
 
       .cs-hero-row {
         display: flex;
@@ -398,7 +407,7 @@
       .cs-hero-row img {
         width: 34px;
         height: 34px;
-        border-radius: 8px;
+        border-radius: 2px;
         border: 1px solid var(--line-strong);
         flex: none;
       }
@@ -411,7 +420,7 @@
       }
       .cs-hero-wr {
         font-size: 15px;
-        font-weight: 800;
+        font-weight: 820;
         line-height: 1.15;
       }
       .cs-aug-mini {
@@ -420,8 +429,9 @@
         justify-content: space-between;
         gap: 6px;
         padding: 3px 6px;
-        border-radius: 5px;
-        background: rgba(0, 0, 0, 0.28);
+        border-radius: 2px;
+        background: rgba(5, 8, 13, 0.55);
+        border: 1px solid rgba(200, 170, 110, 0.12);
         font-size: 10.5px;
         color: var(--text-soft);
       }
@@ -434,26 +444,27 @@
       /* ==================== ON-DEMAND ALT+X DYNAMIC BUILD DOCK ==================== */
       .build-dock {
         position: fixed;
-        bottom: 22px;
+        bottom: 12px;
         left: 50%;
         transform: translateX(-50%);
         display: inline-flex;
         align-items: center;
-        gap: 11px;
-        padding: 9px 16px;
-        border-radius: 14px;
+        gap: 7px;
+        padding: 4px 10px 16px;
+        border-radius: var(--radius);
+        clip-path: var(--cut-corners);
         background: var(--bg);
-        border: 1px solid rgba(240, 216, 158, 0.42);
+        border: 1px solid rgba(200, 170, 110, 0.48);
         border-top: 2px solid var(--gold-bright);
-        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.78);
         backdrop-filter: blur(14px);
         font-size: 12px;
         white-space: nowrap;
-        animation: pillReveal 0.22s var(--ease-out) both;
+        animation: pillReveal 0.2s var(--ease-out) both;
       }
       .dock-plan-tag {
         font-size: 11.5px;
-        font-weight: 700;
+        font-weight: 720;
         color: var(--gold-bright);
         padding-right: 10px;
         border-right: 1px solid var(--line);
@@ -471,10 +482,9 @@
       .dock-augs img {
         width: 24px;
         height: 24px;
-        border-radius: 50%;
+        clip-path: var(--cut-hex);
         padding: 2px;
-        border: 1px solid rgba(45, 212, 191, 0.65);
-        background: rgba(45, 212, 191, 0.16);
+        background: rgba(10, 200, 185, 0.24);
       }
       .dock-items {
         display: inline-flex;
@@ -486,45 +496,52 @@
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        padding: 3px 7px 3px 3px;
-        border-radius: 8px;
+        padding: 1px 3px;
+        border-radius: var(--radius);
         border: 1px solid transparent;
       }
       .dock-slot img {
-        width: 30px;
-        height: 30px;
-        border-radius: 6px;
+        width: 24px;
+        height: 24px;
+        border-radius: var(--radius);
         border: 1px solid var(--line-strong);
       }
-      .dock-slot.is-bought { opacity: 0.45; }
+      .dock-slot.is-bought img { opacity: .52; }
       .dock-slot.is-bought::after {
         content: '✓';
         position: absolute;
-        left: 20px;
-        bottom: 1px;
-        width: 14px;
-        height: 14px;
-        border-radius: 50%;
-        background: var(--win);
-        color: #06130d;
+        right: 0;
+        bottom: 0;
+        width: 11px;
+        height: 11px;
+        border-radius: 2px;
+        background: var(--cyan);
+        color: #061514;
         font-size: 9.5px;
-        font-weight: 800;
+        font-weight: 850;
         display: grid;
         place-items: center;
       }
       .dock-slot.is-next {
-        border-color: rgba(245, 223, 159, 0.72);
-        background: rgba(212, 176, 106, 0.22);
-        color: var(--gold-bright);
-        font-weight: 700;
+        border-color: var(--cyan);
+        background: rgba(10, 200, 185, 0.18);
+        color: var(--cyan-bright);
+        font-weight: 720;
+        box-shadow: 0 0 12px rgba(10, 200, 185, 0.22);
       }
-      .dock-slot.is-next img { border-color: var(--gold-bright); }
-      .dock-arrow { color: var(--muted); font-size: 11px; }
+      .dock-slot.is-next img { border-color: var(--cyan-bright); }
+      .dock-arrow { color: var(--gold); font-size: 11px; opacity: 0.75; }
       .dock-hint {
-        color: var(--muted);
-        font-size: 11px;
-        padding-left: 8px;
-        border-left: 1px solid var(--line);
+        position: absolute;
+        bottom: 2px;
+        left: 50%;
+        transform: translateX(-50%);
+        color: var(--text-soft);
+        font-size: 9px;
+      }
+      .dock-hint::after { content: ' · F8 重扫'; }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: .01ms !important; }
       }
     </style>
   </head>

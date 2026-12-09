@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 180" preserveAspectRatio="none" fill="none">
+  <defs>
+    <linearGradient id="brassH" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C8AA6E" stop-opacity="0.72"/>
+      <stop offset="18%" stop-color="#C8AA6E" stop-opacity="0.22"/>
+      <stop offset="50%" stop-color="#F0E6D2" stop-opacity="0.45"/>
+      <stop offset="82%" stop-color="#C8AA6E" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#C8AA6E" stop-opacity="0.72"/>
+    </linearGradient>
+  </defs>
+  <polygon points="14,1 1186,1 1199,14 1199,166 1186,179 14,179 1,166 1,14" stroke="url(#brassH)" stroke-width="1.2"/>
+  <polygon points="18,6 1182,6 1194,18 1194,162 1182,174 18,174 6,162 6,18" stroke="#C8AA6E" stroke-opacity="0.16" stroke-width="0.9"/>
+  <path d="M1 34V14L14 1H42M1158 1H1186L1199 14V34M1 146V166L14 179H42M1158 179H1186L1199 166V146" stroke="#F0E6D2" stroke-opacity="0.82" stroke-width="1.6"/>
+  <polygon points="600,1 606,6 600,11 594,6" fill="#090C12" stroke="#C8AA6E" stroke-width="1.1"/>
+  <polygon points="600,169 606,174 600,179 594,174" fill="#090C12" stroke="#C8AA6E" stroke-width="1.1"/>
+</svg>
